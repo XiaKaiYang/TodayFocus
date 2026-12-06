@@ -2,7 +2,12 @@ import Foundation
 import Combine
 import FocusSessionCore
 import SwiftData
+import UserNotifications
+#if os(macOS)
+import AppKit
+#endif
 
+@MainActor
 struct RecentSessionSummary: Identifiable, Equatable {
     let id: UUID
     let title: String
@@ -11,10 +16,13 @@ struct RecentSessionSummary: Identifiable, Equatable {
     let durationText: String
     let wasCompleted: Bool
 
-    init(record: FocusSessionRecord, referenceDate: Date) {
-        let relativeFormatter = RelativeDateTimeFormatter()
-        relativeFormatter.unitsStyle = .full
+    @MainActor private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 
+    init(record: FocusSessionRecord, referenceDate: Date) {
         let trimmedIntention = record.intention.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedNotes = (record.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let roundedMinutes = max(1, Int(ceil(Double(record.durationSeconds) / 60)))
@@ -22,16 +30,34 @@ struct RecentSessionSummary: Identifiable, Equatable {
         id = record.id
         title = trimmedIntention.isEmpty ? AppText.tr("Untitled Session") : trimmedIntention
         notePreview = trimmedNotes
-        relativeEndedText = relativeFormatter.localizedString(for: record.endedAt, relativeTo: referenceDate)
+        relativeEndedText = Self.relativeFormatter.localizedString(for: record.endedAt, relativeTo: referenceDate)
         durationText = AppText.format("%d min", roundedMinutes)
         wasCompleted = record.wasCompleted
     }
 }
 
-private struct PendingReflectionSession: Equatable {
+struct PendingReflectionSession: Equatable {
     let intention: String
-    let startedAt: Date
+    let segments: [FocusTimeSegment]
+
+    var startedAt: Date {
+        segments.first?.startedAt ?? Date()
+    }
+
+    var endedAt: Date {
+        segments.last?.endedAt ?? Date()
+    }
+
+    var totalFocusedSeconds: Int {
+        segments.reduce(0) { $0 + $1.durationSeconds }
+    }
+}
+
+struct FocusSettlementReceipt: Equatable, Sendable {
+    let recordID: UUID
+    let focusedMinutes: Int
     let endedAt: Date
+    let intention: String
 }
 
 private enum ReflectionSubmissionBehavior {
@@ -45,6 +71,7 @@ struct CurrentSessionTaskSelection: Identifiable, Hashable {
     let selectorTitle: String
     let activeTitle: String
     let estimatedMinutes: Int
+    let isCountUp: Bool
 
     var id: SelectionID {
         SelectionID(taskID: taskID, subtaskID: subtaskID)
@@ -54,6 +81,7 @@ struct CurrentSessionTaskSelection: Identifiable, Hashable {
         taskID = task.id
         subtaskID = subtask?.id
         estimatedMinutes = task.estimatedMinutes
+        isCountUp = task.isCountUp
 
         if let subtask {
             selectorTitle = "\(task.title) / \(subtask.title)"
@@ -91,6 +119,13 @@ final class CurrentSessionViewModel: ObservableObject {
     @Published private(set) var recentSessions: [RecentSessionSummary] = []
     @Published private(set) var selectedReflectionMood: SessionReflectionMood?
     @Published private(set) var errorMessage: String?
+    @Published private(set) var currentTickDate: Date = Date()
+    @Published private(set) var remainingTimeDisplay: String = "25:00"
+    @Published private(set) var currentProgress: Double = 0.0
+    @Published var isCountUpMode: Bool = false
+    @Published var isFullscreen: Bool = false
+    private var cachedAllCompletedSessions: [FocusSessionRecord] = []
+    private var sessionTimer: AnyCancellable?
     private let snapshotStore: RuntimeSnapshotStore?
     private let focusSessionRepository: FocusSessionRepository
     private let tasksRepository: TasksRepository
@@ -99,15 +134,15 @@ final class CurrentSessionViewModel: ObservableObject {
     private let soundEffectPlayer: SoundEffectPlaying?
     private let now: () -> Date
     private let onHistoryChanged: (() -> Void)?
-    private var activeSegmentStartedAt: Date?
+    var onFocusSettled: ((FocusSettlementReceipt) -> Void)?
+    @Published private(set) var activeSegmentStartedAt: Date?
+    @Published private(set) var currentPauseStartedAt: Date?
+    @Published private(set) var completedSegmentsInCurrentSession: [FocusTimeSegment] = []
+    private(set) var sessionOriginalStartedAt: Date?
     private var accumulatedFocusSeconds = 0
     private var pendingReflectionSession: PendingReflectionSession?
     private var reflectionSubmissionBehavior: ReflectionSubmissionBehavior = .completeTask
     private var cancellables = Set<AnyCancellable>()
-
-    private(set) var pkCoordinator: (any PKSessionCoordinatorProtocol)?
-    private var boundPKRoomID: String?
-    private var boundPKSessionID: String?
 
     init(
         snapshotStore: RuntimeSnapshotStore? = RuntimeSnapshotStore.defaultLocal(),
@@ -145,42 +180,66 @@ final class CurrentSessionViewModel: ObservableObject {
         self.now = now
         durationMinutes = preferencesStore?.preferences.defaultFocusDurationMinutes ?? 25
 
+        var lastRecentSessionsLimit = preferencesStore?.preferences.recentSessionsLimit ?? 8
         preferencesStore?.$preferences
+            .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] preferences in
                 guard let self else { return }
-                if self.canConfigureSession {
+                if self.canConfigureSession, self.durationMinutes != preferences.defaultFocusDurationMinutes {
                     self.durationMinutes = preferences.defaultFocusDurationMinutes
                 }
-                self.refreshRecentSessions()
+                if lastRecentSessionsLimit != preferences.recentSessionsLimit {
+                    lastRecentSessionsLimit = preferences.recentSessionsLimit
+                    self.refreshRecentSessions()
+                }
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .focusTasksDidChange)
+            .sink { [weak self] _ in
+                self?.reloadData()
             }
             .store(in: &cancellables)
 
         reloadAvailableTasks()
         refreshRecentSessions()
+        updateRemainingTimeDisplay(at: self.now())
+        syncSessionTimer()
     }
 
     var currentIntention: String {
         sessionState.snapshot?.intention ?? intention
     }
 
+    var isEffectiveCountUp: Bool {
+        isCountUpMode || (sessionState.snapshot?.plannedDurationSeconds ?? 0) >= 86400 || (selectedTaskSelection?.isCountUp ?? false)
+    }
+
+    static let defaultMenuBarTitle = "T"
+
+    var hasIncompleteTodayTasks: Bool {
+        !availableTasks.isEmpty
+    }
+
     var menuBarTitle: String {
         guard shouldExposeTaskInMenuBar else {
-            return "TodayFocus"
+            return Self.defaultMenuBarTitle
         }
 
         let trimmedTitle = currentIntention.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedTitle.isEmpty ? "TodayFocus" : trimmedTitle
+        return trimmedTitle.isEmpty ? Self.defaultMenuBarTitle : trimmedTitle
     }
 
     func statusItemTitle(at currentDate: Date) -> String {
         guard shouldExposeTaskInMenuBar else {
-            return "TodayFocus"
+            return Self.defaultMenuBarTitle
         }
 
         let trimmedTitle = currentIntention.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = trimmedTitle.isEmpty ? "TodayFocus" : trimmedTitle
-        return "\(title) · \(remainingTimeText(at: currentDate))"
+        let title = trimmedTitle.isEmpty ? Self.defaultMenuBarTitle : trimmedTitle
+        let timeText = isEffectiveCountUp ? elapsedTimeText(at: currentDate) : remainingTimeText(at: currentDate)
+        return "\(title) · \(timeText)"
     }
 
     var selectedTaskID: UUID? {
@@ -247,6 +306,27 @@ final class CurrentSessionViewModel: ObservableObject {
         }
     }
 
+    func toggleFullscreen() {
+        isFullscreen.toggle()
+        if isFullscreen {
+            WindowFullscreenHelper.enterFullScreen()
+        } else {
+            WindowFullscreenHelper.exitFullScreen()
+        }
+    }
+
+    func exitFullscreen() {
+        guard isFullscreen else { return }
+        isFullscreen = false
+        WindowFullscreenHelper.exitFullScreen()
+    }
+
+    func syncFullscreenState(isWindowFullScreen: Bool) {
+        if isFullscreen != isWindowFullScreen {
+            isFullscreen = isWindowFullScreen
+        }
+    }
+
     var canPrepareNextSession: Bool {
         switch sessionState.phase {
         case .completed, .abandoned:
@@ -283,7 +363,34 @@ final class CurrentSessionViewModel: ObservableObject {
     }
 
     var dialConfigurationProgress: Double {
-        FocusClockDialMath.normalizedValue(forMinutes: durationMinutes)
+        if isCountUpMode {
+            return 0
+        }
+        return FocusClockDialMath.normalizedValue(forMinutes: durationMinutes)
+    }
+
+    func totalElapsedFocusSeconds(at currentDate: Date) -> Int {
+        switch sessionState.phase {
+        case .focusing:
+            return accumulatedFocusSeconds + elapsedSeconds(since: activeSegmentStartedAt, until: currentDate)
+        case .focusPaused, .breakRunning, .breakPaused:
+            return accumulatedFocusSeconds
+        case .idle, .reflecting, .completed, .abandoned:
+            return 0
+        }
+    }
+
+    func elapsedTimeText(at currentDate: Date) -> String {
+        let seconds = totalElapsedFocusSeconds(at: currentDate)
+        let minutes = seconds / 60
+        let remainingSeconds = seconds % 60
+        return String(format: "%02d:%02d", minutes, remainingSeconds)
+    }
+
+    func toggleTimerMode() {
+        guard canConfigureSession else { return }
+        isCountUpMode.toggle()
+        updateRemainingTimeDisplay(at: now())
     }
 
     func remainingTimeText(at currentDate: Date) -> String {
@@ -294,6 +401,14 @@ final class CurrentSessionViewModel: ObservableObject {
     }
 
     func dialProgress(at currentDate: Date) -> Double {
+        if isEffectiveCountUp {
+            if canConfigureSession {
+                return 0
+            }
+            let elapsed = totalElapsedFocusSeconds(at: currentDate)
+            return Double(elapsed % 3600) / 3600.0
+        }
+
         if canConfigureSession {
             return dialConfigurationProgress
         }
@@ -312,7 +427,40 @@ final class CurrentSessionViewModel: ObservableObject {
         guard canConfigureSession else {
             return
         }
+        isCountUpMode = false
         durationMinutes = FocusClockDialMath.minutes(for: normalizedValue)
+        updateRemainingTimeDisplay(at: now())
+    }
+
+    func adjustRemainingMinutes(_ deltaMinutes: Int) {
+        if canConfigureSession {
+            let newMinutes = min(60, max(1, durationMinutes + deltaMinutes))
+            durationMinutes = newMinutes
+        } else if var snapshot = sessionState.snapshot {
+            let deltaSeconds = deltaMinutes * 60
+            let newPlanned = max(60, snapshot.plannedDurationSeconds + deltaSeconds)
+            snapshot.plannedDurationSeconds = newPlanned
+            sessionState.snapshot = snapshot
+            try? syncRuntimeSnapshot()
+        }
+        updateRemainingTimeDisplay(at: now())
+    }
+
+    func setDurationMinutes(_ minutes: Int) {
+        durationMinutes = min(60, max(1, minutes))
+        updateRemainingTimeDisplay(at: now())
+    }
+
+    func sessions(for date: Date) -> [FocusSessionRecord] {
+        if cachedAllCompletedSessions.isEmpty, let all = try? focusSessionRepository.fetchAll() {
+            cachedAllCompletedSessions = all.filter { $0.wasCompleted && $0.durationSeconds > 0 }
+        }
+        let calendar = AppTimeConfiguration.beijingCalendar
+        return cachedAllCompletedSessions.filter { calendar.isDate($0.startedAt, inSameDayAs: date) }
+    }
+
+    func totalFocusMinutes(for date: Date) -> Int {
+        sessions(for: date).reduce(0) { $0 + max(1, Int(ceil(Double($1.durationSeconds) / 60))) }
     }
 
     func startSession() {
@@ -323,15 +471,19 @@ final class CurrentSessionViewModel: ObservableObject {
             return
         }
 
-        guard durationMinutes > 0 else {
-            errorMessage = AppText.tr("Turn the dial above 0 first.")
-            return
+        if !isCountUpMode {
+            guard durationMinutes > 0 else {
+                errorMessage = AppText.tr("Turn the dial above 0 first.")
+                return
+            }
         }
 
-        let plannedMinutes = clampedDurationMinutes(durationMinutes)
+        let plannedMinutes = isCountUpMode ? 60 : clampedDurationMinutes(durationMinutes)
         let trimmedIntention = selectedTaskSelection.activeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         intention = trimmedIntention
-        durationMinutes = plannedMinutes
+        if !isCountUpMode {
+            durationMinutes = plannedMinutes
+        }
 
         if sessionState.phase == .completed || sessionState.phase == .abandoned {
             sessionState = .idle
@@ -341,40 +493,9 @@ final class CurrentSessionViewModel: ObservableObject {
         dispatch(
             .startSession(
                 intention: trimmedIntention,
-                durationSeconds: plannedMinutes * 60
+                durationSeconds: isCountUpMode ? 86400 : plannedMinutes * 60
             ),
             fallbackMessage: AppText.tr("Unable to start session.")
-        )
-    }
-
-    func startPKLinkedSession(title: String, plannedMinutes: Int) {
-        guard canConfigureSession else {
-            errorMessage = AppText.tr("Finish the current session before starting another task.")
-            return
-        }
-
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedTitle.isEmpty else {
-            errorMessage = AppText.tr("Room title is required to start a PK session.")
-            return
-        }
-
-        let clampedMinutes = clampedDurationMinutes(plannedMinutes)
-        intention = trimmedTitle
-        durationMinutes = clampedMinutes
-        errorMessage = nil
-
-        if sessionState.phase == .completed || sessionState.phase == .abandoned {
-            sessionState = .idle
-            resetTracking()
-        }
-
-        dispatch(
-            .startSession(
-                intention: trimmedTitle,
-                durationSeconds: clampedMinutes * 60
-            ),
-            fallbackMessage: AppText.tr("Unable to start PK session.")
         )
     }
 
@@ -432,8 +553,22 @@ final class CurrentSessionViewModel: ObservableObject {
 
         selectedTaskSelection = refreshedSelection
         intention = refreshedSelection.activeTitle
-        durationMinutes = clampedDurationMinutes(refreshedSelection.estimatedMinutes)
+        isCountUpMode = refreshedSelection.isCountUp
+        if !refreshedSelection.isCountUp {
+            durationMinutes = clampedDurationMinutes(refreshedSelection.estimatedMinutes)
+        }
         errorMessage = nil
+    }
+
+    func createAndSelectQuickTodayTask(title: String, estimatedMinutes: Int = 25, isCountUp: Bool = false) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let task = FocusTask(title: trimmed, estimatedMinutes: estimatedMinutes, isCountUp: isCountUp)
+        try? tasksRepository.save(task)
+        reloadAvailableTasks()
+        if let selection = availableTaskSelections.first(where: { $0.taskID == task.id }) {
+            selectTask(selection)
+        }
     }
 
     func pauseSession() {
@@ -452,16 +587,8 @@ final class CurrentSessionViewModel: ObservableObject {
         dispatch(.abandon, fallbackMessage: AppText.tr("Unable to abandon session."))
     }
 
-    func bindPKSession(roomID: String, sessionID: String, coordinator: any PKSessionCoordinatorProtocol) {
-        self.boundPKRoomID = roomID
-        self.boundPKSessionID = sessionID
-        self.pkCoordinator = coordinator
-    }
-
-    func unbindPKSession() {
-        self.boundPKRoomID = nil
-        self.boundPKSessionID = nil
-        self.pkCoordinator = nil
+    func skipBreak() {
+        prepareNextSession()
     }
 
     func extendSession(byMinutes minutes: Int) {
@@ -506,6 +633,13 @@ final class CurrentSessionViewModel: ObservableObject {
         startSession()
     }
 
+    func cancelReflection() {
+        guard showReflectionComposer else {
+            return
+        }
+        dispatch(.cancelReflection, fallbackMessage: AppText.tr("Unable to cancel reflection."))
+    }
+
     private func submitReflection(using behavior: ReflectionSubmissionBehavior) {
         guard showReflectionComposer else {
             errorMessage = AppText.tr("Finish a session before submitting reflection.")
@@ -515,10 +649,6 @@ final class CurrentSessionViewModel: ObservableObject {
             errorMessage = AppText.tr("Unable to find the finished session.")
             return
         }
-        guard selectedReflectionMood != nil else {
-            errorMessage = AppText.tr("Choose a session mood before submitting.")
-            return
-        }
 
         reflectionSubmissionBehavior = behavior
         dispatch(.submitReflection, fallbackMessage: AppText.tr("Unable to submit reflection."))
@@ -526,7 +656,12 @@ final class CurrentSessionViewModel: ObservableObject {
     }
 
     func handleTimelineTick(at currentDate: Date) {
+        currentTickDate = currentDate
+        updateRemainingTimeDisplay(at: currentDate)
         guard sessionState.phase == .focusing else {
+            return
+        }
+        guard !isEffectiveCountUp else {
             return
         }
         guard remainingSeconds(at: currentDate) == 0 else {
@@ -536,12 +671,201 @@ final class CurrentSessionViewModel: ObservableObject {
         finishSession(at: currentDate)
     }
 
+    func syncSessionTimer() {
+        let currentDate = now()
+        updateRemainingTimeDisplay(at: currentDate)
+        switch sessionState.phase {
+        case .focusing, .breakRunning:
+            startSessionTimer()
+        case .idle, .focusPaused, .breakPaused, .reflecting, .completed, .abandoned:
+            stopSessionTimer()
+        }
+        syncAIVisionAuditing()
+    }
+
+    // MARK: - AI Vision Supervision
+
+    @Published var aiDistractionNotice: String? = nil
+    @Published var activeDistractionVerdict: FocusVerdict? = nil
+    private(set) var lastDistractionVerdict: FocusVerdict? = nil
+    private var lastDistractionAlertDate: Date? = nil
+    private let distractionNotificationId = "todayfocus.ai.distraction"
+
+    private func syncAIVisionAuditing() {
+        switch sessionState.phase {
+        case .focusing:
+            if let prefs = preferencesStore?.preferences, prefs.aiVisionEnabled {
+                let targetGoal = intention.isEmpty ? (selectedTaskSelection?.activeTitle ?? "保持目标专注") : intention
+                AIVisionCoordinator.shared.startAuditing(
+                    preferences: prefs,
+                    targetGoal: targetGoal,
+                    onDistractionDetected: { [weak self] verdict in
+                        Task { @MainActor in
+                            self?.handleDistractionDetected(verdict: verdict)
+                        }
+                    },
+                    onFocusRestored: { [weak self] in
+                        Task { @MainActor in
+                            self?.handleFocusRestored()
+                        }
+                    }
+                )
+            } else {
+                AIVisionCoordinator.shared.stopAuditing()
+                handleFocusRestored()
+            }
+        case .breakRunning, .idle, .focusPaused, .breakPaused, .reflecting, .completed, .abandoned:
+            AIVisionCoordinator.shared.stopAuditing()
+            handleFocusRestored()
+        }
+    }
+
+    private func handleDistractionDetected(verdict: FocusVerdict) {
+        let timeFormatter = DateFormatter()
+        timeFormatter.dateFormat = "HH:mm:ss"
+        let timeStr = timeFormatter.string(from: verdict.timestamp)
+        aiDistractionNotice = "[\(timeStr)] 偏离: \(verdict.currentActivity)"
+        activeDistractionVerdict = verdict
+        lastDistractionVerdict = verdict
+
+        // 第6章 6.6 安全点（Safepoint）与分级抢占原语 + Linger 防打扰冷却/时段门控：
+        // 切屏刚发生 12 秒内先进入缓冲观察（避免查资料瞬时切窗误弹窗），并经主动触达门控决定是否拉响系统通知
+        let baseThreshold = preferencesStore?.preferences.aiVisionDebounceThreshold ?? 3
+        let hardPreemptThreshold = max(baseThreshold + 2, 5)
+        let shouldHardPreempt = AIVisionCoordinator.shared.consecutiveDistractionCount >= hardPreemptThreshold
+        let inAppSwitchGrace = AIVisionCoordinator.shared.secondsSinceLastAppSwitch < 12.0 && !shouldHardPreempt
+        let proactiveGate = ProactiveRuleEngine.shared.evaluateDeliveryGate(
+            category: "视觉分心提醒",
+            isCriticalPreempt: shouldHardPreempt
+        )
+
+        #if os(macOS)
+        if shouldHardPreempt && proactiveGate.allowImmediateDelivery {
+            NSApp.requestUserAttention(.criticalRequest)
+            for window in NSApp.windows where window.canBecomeMain {
+                if window.isMiniaturized {
+                    window.deminiaturize(nil)
+                }
+                window.makeKeyAndOrderFront(nil)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+        } else if !inAppSwitchGrace && proactiveGate.allowImmediateDelivery {
+            NSApp.requestUserAttention(.informationalRequest)
+        }
+        #endif
+
+        let now = Date()
+        let shouldSoundAndNotify: Bool
+        if let last = lastDistractionAlertDate {
+            // 防刷屏：若持续处于分心状态，至少间隔 45 秒再次发出提示音与系统横幅
+            shouldSoundAndNotify = now.timeIntervalSince(last) >= 45.0
+        } else {
+            shouldSoundAndNotify = true
+        }
+
+        if shouldSoundAndNotify && !inAppSwitchGrace && proactiveGate.allowImmediateDelivery {
+            lastDistractionAlertDate = now
+            ProactiveRuleEngine.shared.recordDelivery(now: now)
+            #if os(macOS)
+            if shouldHardPreempt {
+                NSSound.beep()
+            }
+            #endif
+            deliverDistractionNotification(verdict: verdict, timeStr: timeStr)
+        }
+    }
+
+    func dismissDistractionAlert() {
+        activeDistractionVerdict = nil
+    }
+
+    /// 用户在分心提示中点击“我在查资料 / 误判纠偏”：清除提醒、沉淀视觉边界集并记录隐式 Clue
+    func markDistractionAsFalsePositive(reason: String = "正常查阅目标相关资料") {
+        let targetId = activeDistractionVerdict?.id ?? lastDistractionVerdict?.id
+        let activityLabel = activeDistractionVerdict?.currentActivity ?? lastDistractionVerdict?.currentActivity ?? "视觉分心提醒"
+        AIVisionCoordinator.shared.recordFalsePositiveCorrection(for: targetId, userNote: reason)
+        ProactiveRuleEngine.shared.recordImplicitFeedback(
+            category: "视觉分心提醒",
+            desiredAction: .followUpLater,
+            note: "\(activityLabel): \(reason)"
+        )
+        activeDistractionVerdict = nil
+        aiDistractionNotice = nil
+    }
+
+    func pauseSessionFromDistraction() {
+        activeDistractionVerdict = nil
+        pauseSession()
+    }
+
+    func showLatestDistractionVerdict() {
+        if let last = lastDistractionVerdict {
+            activeDistractionVerdict = last
+        }
+    }
+
+    private func handleFocusRestored() {
+        aiDistractionNotice = nil
+        activeDistractionVerdict = nil
+        lastDistractionVerdict = nil
+        lastDistractionAlertDate = nil
+        clearDistractionNotification()
+    }
+
+    private func deliverDistractionNotification(verdict: FocusVerdict, timeStr: String) {
+        let center = UNUserNotificationCenter.current()
+        let content = UNMutableNotificationContent()
+        content.title = "今日专注 · 走神提醒"
+        let goalName = intention.isEmpty ? (selectedTaskSelection?.activeTitle ?? "专注任务") : intention
+        content.body = "[\(timeStr)] 偏离目标「\(goalName)」：\(verdict.currentActivity)"
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: distractionNotificationId,
+            content: content,
+            trigger: nil
+        )
+        center.add(request) { error in
+            if let error {
+                print("[CurrentSessionViewModel] Notification delivery failed: \(error)")
+            }
+        }
+    }
+
+    private func clearDistractionNotification() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [distractionNotificationId])
+        center.removeDeliveredNotifications(withIdentifiers: [distractionNotificationId])
+    }
+
+    private func startSessionTimer() {
+        sessionTimer?.cancel()
+        sessionTimer = Timer.publish(every: 1, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                let currentDate = self.now()
+                self.handleTimelineTick(at: currentDate)
+            }
+    }
+
+    private func stopSessionTimer() {
+        sessionTimer?.cancel()
+        sessionTimer = nil
+    }
+
+    func updateRemainingTimeDisplay(at currentDate: Date) {
+        remainingTimeDisplay = isEffectiveCountUp ? elapsedTimeText(at: currentDate) : remainingTimeText(at: currentDate)
+        currentProgress = dialProgress(at: currentDate)
+    }
+
     func prepareNextSession() {
         guard canPrepareNextSession else {
             return
         }
 
         sessionState = .idle
+        isCountUpMode = false
         selectedTaskSelection = nil
         intention = ""
         sessionNotes = ""
@@ -550,6 +874,7 @@ final class CurrentSessionViewModel: ObservableObject {
         pendingReflectionSession = nil
         resetTracking()
         errorMessage = nil
+        syncSessionTimer()
     }
 
     private var shouldExposeTaskInMenuBar: Bool {
@@ -576,6 +901,9 @@ final class CurrentSessionViewModel: ObservableObject {
     ) {
         let previousState = sessionState
         let previousActiveSegmentStartedAt = activeSegmentStartedAt
+        let previousCurrentPauseStartedAt = currentPauseStartedAt
+        let previousCompletedSegments = completedSegmentsInCurrentSession
+        let previousSessionOriginalStartedAt = sessionOriginalStartedAt
         let previousAccumulatedFocusSeconds = accumulatedFocusSeconds
         let previousPendingReflectionSession = pendingReflectionSession
         let previousReflectionMood = selectedReflectionMood
@@ -593,15 +921,20 @@ final class CurrentSessionViewModel: ObservableObject {
             )
             try syncRuntimeSnapshot()
             errorMessage = nil
+            syncSessionTimer()
         } catch {
             sessionState = previousState
             activeSegmentStartedAt = previousActiveSegmentStartedAt
+            currentPauseStartedAt = previousCurrentPauseStartedAt
+            completedSegmentsInCurrentSession = previousCompletedSegments
+            sessionOriginalStartedAt = previousSessionOriginalStartedAt
             accumulatedFocusSeconds = previousAccumulatedFocusSeconds
             pendingReflectionSession = previousPendingReflectionSession
             selectedReflectionMood = previousReflectionMood
             sessionNotes = previousSessionNotes
             reflectionSubmissionBehavior = previousReflectionSubmissionBehavior
             errorMessage = fallbackMessage
+            syncSessionTimer()
         }
     }
 
@@ -618,23 +951,35 @@ final class CurrentSessionViewModel: ObservableObject {
             }
             pendingReflectionSession = nil
             selectedReflectionMood = nil
+            sessionOriginalStartedAt = eventDate
             activeSegmentStartedAt = eventDate
+            currentPauseStartedAt = nil
+            completedSegmentsInCurrentSession = []
             accumulatedFocusSeconds = 0
+            #if os(macOS)
+            SystemAppPerceptionEngine.shared.activeFocusSessionStartedAt = eventDate
+            SystemAppPerceptionEngine.shared.activeFocusIntention = intention
+            #endif
             if var snapshot = sessionState.snapshot {
                 snapshot.startedAt = eventDate
                 sessionState.snapshot = snapshot
             }
-            if let coord = pkCoordinator, let roomID = boundPKRoomID, let sessionID = boundPKSessionID {
-                let minutes = durationMinutes
-                Task { await coord.sessionDidStart(roomID: roomID, sessionID: sessionID, plannedMinutes: minutes) }
-            }
 
         case .pause:
+            if let start = activeSegmentStartedAt {
+                let end = eventDate
+                if end.timeIntervalSince(start) >= 1 {
+                    completedSegmentsInCurrentSession.append(
+                        FocusTimeSegment(startedAt: start, endedAt: end)
+                    )
+                }
+            }
             accumulatedFocusSeconds += elapsedSeconds(
                 since: activeSegmentStartedAt,
                 until: eventDate
             )
             activeSegmentStartedAt = nil
+            currentPauseStartedAt = eventDate
             if var snapshot = sessionState.snapshot {
                 snapshot.plannedDurationSeconds = remainingSeconds(
                     for: previousSnapshot,
@@ -646,6 +991,7 @@ final class CurrentSessionViewModel: ObservableObject {
             }
 
         case .resume:
+            currentPauseStartedAt = nil
             activeSegmentStartedAt = eventDate
             if var snapshot = sessionState.snapshot {
                 snapshot.startedAt = eventDate
@@ -665,10 +1011,7 @@ final class CurrentSessionViewModel: ObservableObject {
             resetTracking()
 
         case .submitReflection:
-            guard
-                let pendingReflectionSession,
-                let selectedReflectionMood
-            else {
+            guard let pendingReflectionSession else {
                 break
             }
             try persistSubmittedReflection(
@@ -678,19 +1021,28 @@ final class CurrentSessionViewModel: ObservableObject {
             )
             self.pendingReflectionSession = nil
 
-        case .abandon:
-            if let previousSnapshot {
-                try persistHistoryRecord(
-                    from: previousSnapshot,
-                    previousPhase: previousState.phase,
-                    eventDate: eventDate,
-                    wasCompleted: false
-                )
+        case .cancelReflection:
+            if let pendingReflectionSession {
+                try persistCancelledReflection(pendingReflectionSession)
             }
-            pendingReflectionSession = nil
+            self.pendingReflectionSession = nil
+            sessionNotes = ""
             selectedReflectionMood = nil
             resetTracking()
-            pkCoordinator?.sessionDidAbandon()
+            reloadAvailableTasks()
+            refreshRecentSessions()
+            onHistoryChanged?()
+
+        case .abandon:
+            pendingReflectionSession = nil
+            selectedReflectionMood = nil
+            sessionNotes = ""
+            resetTracking()
+            sessionState = .idle
+            isCountUpMode = selectedTaskSelection?.isCountUp ?? false
+            updateRemainingTimeDisplay(at: eventDate)
+            refreshRecentSessions()
+            onHistoryChanged?()
 
         case .extend, .startBreak, .skipBreak, .finishBreak:
             break
@@ -750,78 +1102,103 @@ final class CurrentSessionViewModel: ObservableObject {
         return max(0, Int(endDate.timeIntervalSince(startDate)))
     }
 
-    private func persistHistoryRecord(
-        from snapshot: ActiveSessionSnapshot,
-        previousPhase: SessionPhase,
-        eventDate: Date,
-        wasCompleted: Bool,
-        mood: SessionReflectionMood? = nil
-    ) throws {
-        let focusedSeconds = focusedDurationSeconds(
-            previousPhase: previousPhase,
-            eventDate: eventDate
-        )
-        let endedAt = eventDate
-        let startedAt = endedAt.addingTimeInterval(-TimeInterval(max(0, focusedSeconds)))
-        let normalizedNotes = sessionNotes.trimmingCharacters(in: .whitespacesAndNewlines)
-        try focusSessionRepository.save(
-            FocusSessionRecord(
-                intention: snapshot.intention,
-                startedAt: startedAt,
-                endedAt: endedAt,
-                notes: normalizedNotes.isEmpty ? nil : normalizedNotes,
-                mood: mood,
-                wasCompleted: wasCompleted
-            )
-        )
-        refreshRecentSessions()
-        onHistoryChanged?()
-    }
+
 
     private func makePendingReflectionSession(
         from snapshot: ActiveSessionSnapshot,
         previousPhase: SessionPhase,
         eventDate: Date
     ) -> PendingReflectionSession {
-        let focusedSeconds = focusedDurationSeconds(
-            previousPhase: previousPhase,
-            eventDate: eventDate
-        )
-        let endedAt = eventDate
-        let startedAt = endedAt.addingTimeInterval(-TimeInterval(max(0, focusedSeconds)))
+        var segments = completedSegmentsInCurrentSession
+
+        if let activeStart = activeSegmentStartedAt {
+            if eventDate.timeIntervalSince(activeStart) >= 1 {
+                segments.append(FocusTimeSegment(startedAt: activeStart, endedAt: eventDate))
+            }
+        }
+
+        if segments.isEmpty {
+            let focusedSeconds = focusedDurationSeconds(
+                previousPhase: previousPhase,
+                eventDate: eventDate
+            )
+            let start = sessionOriginalStartedAt ?? eventDate.addingTimeInterval(-TimeInterval(max(0, focusedSeconds)))
+            segments.append(FocusTimeSegment(startedAt: start, endedAt: eventDate))
+        }
+
         return PendingReflectionSession(
             intention: snapshot.intention,
-            startedAt: startedAt,
-            endedAt: endedAt
+            segments: segments
         )
     }
 
     private func persistSubmittedReflection(
         _ reflection: PendingReflectionSession,
-        mood: SessionReflectionMood,
+        mood: SessionReflectionMood?,
         shouldCompleteSelectedTask: Bool
     ) throws {
         let normalizedNotes = sessionNotes.trimmingCharacters(in: .whitespacesAndNewlines)
-        try focusSessionRepository.save(
-            FocusSessionRecord(
+        var firstRecordID: UUID?
+        for segment in reflection.segments {
+            let record = FocusSessionRecord(
                 intention: reflection.intention,
-                startedAt: reflection.startedAt,
-                endedAt: reflection.endedAt,
+                startedAt: segment.startedAt,
+                endedAt: segment.endedAt,
                 notes: normalizedNotes.isEmpty ? nil : normalizedNotes,
                 mood: mood,
                 wasCompleted: true
             )
-        )
+            try focusSessionRepository.save(record)
+            if firstRecordID == nil {
+                firstRecordID = record.id
+            }
+        }
         if shouldCompleteSelectedTask {
             try completeSelectedTaskIfNeeded(at: reflection.endedAt)
         }
-        let focusedMinutes = max(0, Int(round(reflection.endedAt.timeIntervalSince(reflection.startedAt) / 60)))
-        pkCoordinator?.sessionDidFinish(verifiedMinutes: focusedMinutes)
+        let focusedMinutes = max(0, Int(round(Double(reflection.totalFocusedSeconds) / 60.0)))
+        ExamMemoryStore.shared.recordSessionCompleted(
+            intention: reflection.intention,
+            durationMinutes: focusedMinutes,
+            date: reflection.endedAt
+        )
         sessionNotes = ""
         selectedReflectionMood = nil
         reloadAvailableTasks()
         refreshRecentSessions()
         onHistoryChanged?()
+        if let firstRecordID {
+            onFocusSettled?(
+                FocusSettlementReceipt(
+                    recordID: firstRecordID,
+                    focusedMinutes: focusedMinutes,
+                    endedAt: reflection.endedAt,
+                    intention: reflection.intention
+                )
+            )
+        }
+    }
+
+    private func persistCancelledReflection(_ reflection: PendingReflectionSession) throws {
+        let normalizedNotes = sessionNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        for segment in reflection.segments {
+            try focusSessionRepository.save(
+                FocusSessionRecord(
+                    intention: reflection.intention,
+                    startedAt: segment.startedAt,
+                    endedAt: segment.endedAt,
+                    notes: normalizedNotes.isEmpty ? nil : normalizedNotes,
+                    mood: selectedReflectionMood,
+                    wasCompleted: true
+                )
+            )
+        }
+        let focusedMinutes = max(0, Int(round(Double(reflection.totalFocusedSeconds) / 60.0)))
+        ExamMemoryStore.shared.recordSessionCompleted(
+            intention: reflection.intention,
+            durationMinutes: focusedMinutes,
+            date: reflection.endedAt
+        )
     }
 
     private func completeSelectedTaskIfNeeded(at completedAt: Date) throws {
@@ -861,7 +1238,14 @@ final class CurrentSessionViewModel: ObservableObject {
 
     private func resetTracking() {
         activeSegmentStartedAt = nil
+        currentPauseStartedAt = nil
+        completedSegmentsInCurrentSession = []
+        sessionOriginalStartedAt = nil
         accumulatedFocusSeconds = 0
+        #if os(macOS)
+        SystemAppPerceptionEngine.shared.activeFocusSessionStartedAt = nil
+        SystemAppPerceptionEngine.shared.activeFocusIntention = nil
+        #endif
     }
 
     private func playSessionEndSoundIfNeeded() {
@@ -900,6 +1284,10 @@ final class CurrentSessionViewModel: ObservableObject {
             if let selectedTaskSelection,
                let refreshedSelection = availableTaskSelections.first(where: { $0 == selectedTaskSelection }) {
                 self.selectedTaskSelection = refreshedSelection
+                self.isCountUpMode = refreshedSelection.isCountUp
+                if !refreshedSelection.isCountUp {
+                    self.durationMinutes = clampedDurationMinutes(refreshedSelection.estimatedMinutes)
+                }
             } else if selectedTaskSelection != nil && canConfigureSession {
                 self.selectedTaskSelection = nil
                 intention = ""
@@ -912,8 +1300,12 @@ final class CurrentSessionViewModel: ObservableObject {
 
     private func refreshRecentSessions() {
         do {
+            purgeUncompletedSessionsIfNeeded()
             let fetchLimit = preferencesStore?.preferences.recentSessionsLimit ?? 8
-            recentSessions = try focusSessionRepository.fetchAll()
+            let all = try focusSessionRepository.fetchAll()
+            let completed = all.filter { $0.wasCompleted && $0.durationSeconds > 0 }
+            cachedAllCompletedSessions = completed
+            recentSessions = completed
                 .sorted { lhs, rhs in
                     lhs.endedAt > rhs.endedAt
                 }
@@ -922,8 +1314,13 @@ final class CurrentSessionViewModel: ObservableObject {
                     RecentSessionSummary(record: record, referenceDate: now())
                 }
         } catch {
+            cachedAllCompletedSessions = []
             recentSessions = []
         }
+    }
+
+    private func purgeUncompletedSessionsIfNeeded() {
+        try? focusSessionRepository.purgeUncompleted()
     }
 
     private static func taskSelections(for task: FocusTask) -> [CurrentSessionTaskSelection] {

@@ -1,10 +1,13 @@
 import XCTest
+#if os(macOS)
+import AppKit
+#endif
 @testable import FocusSession
 
 final class TasksDashboardViewFormattingTests: XCTestCase {
     func testTasksDashboardSourceShowsRecurringAndLinkedBadgeMetadataForAnnotatedTasks() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
             encoding: .utf8
         )
 
@@ -19,7 +22,7 @@ final class TasksDashboardViewFormattingTests: XCTestCase {
 
     func testTasksDashboardSourceAddsBottomTodayTomorrowSwitcherAndTomorrowPreviewRules() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
             encoding: .utf8
         )
 
@@ -47,7 +50,7 @@ final class TasksDashboardViewFormattingTests: XCTestCase {
 
     func testTasksDashboardSourceAddsParentSubtaskRenderingAndDragState() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
             encoding: .utf8
         )
 
@@ -66,7 +69,7 @@ final class TasksDashboardViewFormattingTests: XCTestCase {
 
     func testTasksDashboardSourceAddsSubtaskSelectFlowForParentTasks() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
             encoding: .utf8
         )
 
@@ -78,7 +81,7 @@ final class TasksDashboardViewFormattingTests: XCTestCase {
 
     func testTasksDashboardSourceUsesFullCreateCopy() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
             encoding: .utf8
         )
 
@@ -186,5 +189,197 @@ final class TasksDashboardViewFormattingTests: XCTestCase {
                 minute: minute
             )
         )!
+    }
+
+    func testTodaySpaceShortcutGateTriggersOnlyForUnmodifiedSpaceOnEligibleTodayView() {
+        let baseContext = TodaySpaceShortcutContext(
+            isTodayScope: true,
+            isComposerPresented: false,
+            isPopoverPresented: false,
+            isExternalOverlayPresented: false
+        )
+
+        XCTAssertTrue(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: 36,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: true,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: true,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: false,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: TodaySpaceShortcutContext(
+                    isTodayScope: false,
+                    isComposerPresented: false,
+                    isPopoverPresented: false,
+                    isExternalOverlayPresented: false
+                ),
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: TodaySpaceShortcutContext(
+                    isTodayScope: true,
+                    isComposerPresented: true,
+                    isPopoverPresented: false,
+                    isExternalOverlayPresented: false
+                ),
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: TodaySpaceShortcutContext(
+                    isTodayScope: true,
+                    isComposerPresented: false,
+                    isPopoverPresented: true,
+                    isExternalOverlayPresented: false
+                ),
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: TodaySpaceShortcutContext(
+                    isTodayScope: true,
+                    isComposerPresented: false,
+                    isPopoverPresented: false,
+                    isExternalOverlayPresented: true
+                ),
+                isWindowEligible: true,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: false,
+                isEditingText: false
+            )
+        )
+
+        XCTAssertFalse(
+            TodaySpaceShortcutGate.shouldTriggerCreate(
+                keyCode: TodaySpaceShortcutGate.spaceKeyCode,
+                isRepeat: false,
+                hasDisallowedModifiers: false,
+                isAppActive: true,
+                context: baseContext,
+                isWindowEligible: true,
+                isEditingText: true
+            )
+        )
+    }
+
+    #if os(macOS)
+    @MainActor
+    func testTodaySpaceShortcutGateIdentifiesTextInputResponders() {
+        XCTAssertTrue(TodaySpaceShortcutGate.isTextInputResponder(NSTextView()))
+        XCTAssertTrue(TodaySpaceShortcutGate.isTextInputResponder(NSTextField()))
+        XCTAssertFalse(TodaySpaceShortcutGate.isTextInputResponder(NSView()))
+        XCTAssertFalse(TodaySpaceShortcutGate.isTextInputResponder(nil))
+    }
+    #endif
+
+    func testTaskComposerRendersInlinePriorityBarAndFullHitShapeControls() throws {
+        let dashboardSource = try String(
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift",
+            encoding: .utf8
+        )
+        let themeSource = try String(
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/AppSurfaceTheme.swift",
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(dashboardSource.contains("options: TaskPriority.allCases"))
+        XCTAssertTrue(dashboardSource.contains("selection: $viewModel.newTaskPriority"))
+        XCTAssertTrue(dashboardSource.contains("TodaySpaceShortcutAnchorView("))
+        XCTAssertFalse(dashboardSource.contains("priorityOptions"))
+        XCTAssertGreaterThanOrEqual(
+            themeSource.components(separatedBy: ".contentShape(Rectangle())").count - 1,
+            3,
+            "Segmented and dropdown controls should define explicit rectangular hit areas across the entire button."
+        )
     }
 }

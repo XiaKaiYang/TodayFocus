@@ -29,6 +29,7 @@ final class SettingsViewModel: ObservableObject {
         preferencesStore: AppPreferencesStore = AppPreferencesStore(),
         focusSessionRepository: FocusSessionRepository? = nil,
         tasksRepository: TasksRepository? = nil,
+        planGoalsRepository: PlanGoalsRepository? = nil,
         rulesRepository: BlockingRuleRepository? = nil,
         eventRepository: DistractionEventRepository? = nil,
         onDataChanged: (() -> Void)? = nil
@@ -37,7 +38,7 @@ final class SettingsViewModel: ObservableObject {
         self.preferencesStore = preferencesStore
         self.focusSessionRepository = focusSessionRepository ?? FocusSessionRepository(modelContext: modelContext)
         self.tasksRepository = tasksRepository ?? TasksRepository(modelContext: modelContext)
-        self.planGoalsRepository = PlanGoalsRepository(modelContext: modelContext)
+        self.planGoalsRepository = planGoalsRepository ?? PlanGoalsRepository(modelContext: modelContext)
         self.rulesRepository = rulesRepository ?? BlockingRuleRepository(modelContext: modelContext)
         self.eventRepository = eventRepository ?? DistractionEventRepository(modelContext: modelContext)
         self.onDataChanged = onDataChanged
@@ -75,6 +76,123 @@ final class SettingsViewModel: ObservableObject {
 
     func updateRecentSessionsLimit(_ limit: Int) {
         preferencesStore.updateRecentSessionsLimit(limit)
+    }
+
+    // MARK: - Health Reminders
+
+    private(set) var healthReminderManager: HealthReminderManager?
+    private var healthReminderCancellable: AnyCancellable?
+
+    func bindHealthReminderManager(_ manager: HealthReminderManager) {
+        self.healthReminderManager = manager
+        healthReminderCancellable = manager.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+        objectWillChange.send()
+    }
+
+    func setKegelReminderEnabled(_ isEnabled: Bool) {
+        preferencesStore.setKegelReminderEnabled(isEnabled)
+    }
+
+    func updateKegelReminderIntervalMinutes(_ minutes: Int) {
+        preferencesStore.updateKegelReminderIntervalMinutes(minutes)
+    }
+
+    func setWaterReminderEnabled(_ isEnabled: Bool) {
+        preferencesStore.setWaterReminderEnabled(isEnabled)
+    }
+
+    func updateWaterReminderIntervalMinutes(_ minutes: Int) {
+        preferencesStore.updateWaterReminderIntervalMinutes(minutes)
+    }
+
+    var isHealthReminderAdaptiveEnabled: Bool {
+        preferencesStore.preferences.healthReminderAdaptiveEnabled
+    }
+
+    func setHealthReminderAdaptiveEnabled(_ isEnabled: Bool) {
+        preferencesStore.setHealthReminderAdaptiveEnabled(isEnabled)
+    }
+
+    var todayKegelCount: Int {
+        healthReminderManager?.todayCount(for: .kegel) ?? 0
+    }
+
+    var todayWaterCount: Int {
+        healthReminderManager?.todayCount(for: .water) ?? 0
+    }
+
+    var nextKegelTimeFormatted: String? {
+        healthReminderManager?.nextFireDateFormatted(for: .kegel)
+    }
+
+    var nextWaterTimeFormatted: String? {
+        healthReminderManager?.nextFireDateFormatted(for: .water)
+    }
+
+    var adaptiveKegelIntervalMinutes: Int {
+        healthReminderManager?.adaptiveIntervalMinutes(for: .kegel) ?? preferencesStore.preferences.kegelReminderIntervalMinutes
+    }
+
+    var adaptiveWaterIntervalMinutes: Int {
+        healthReminderManager?.adaptiveIntervalMinutes(for: .water) ?? preferencesStore.preferences.waterReminderIntervalMinutes
+    }
+
+    func triggerTestKegelReminder() {
+        healthReminderManager?.triggerTestReminder(type: .kegel)
+    }
+
+    func triggerTestWaterReminder() {
+        healthReminderManager?.triggerTestReminder(type: .water)
+    }
+
+    // MARK: - AI Vision Supervision
+
+    func setAIVisionEnabled(_ isEnabled: Bool) {
+        preferencesStore.setAIVisionEnabled(isEnabled)
+    }
+
+    func updateAIVisionEngineType(_ type: String) {
+        preferencesStore.updateAIVisionEngineType(type)
+    }
+
+    func updateAIVisionLocalHost(_ host: String) {
+        preferencesStore.updateAIVisionLocalHost(host)
+    }
+
+    func updateAIVisionLocalModel(_ model: String) {
+        preferencesStore.updateAIVisionLocalModel(model)
+    }
+
+    func updateAIVisionCloudProvider(_ provider: String) {
+        preferencesStore.updateAIVisionCloudProvider(provider)
+    }
+
+    func updateAIVisionCloudBaseURL(_ url: String) {
+        preferencesStore.updateAIVisionCloudBaseURL(url)
+    }
+
+    func updateAIVisionCloudAPIKey(_ key: String) {
+        preferencesStore.updateAIVisionCloudAPIKey(key)
+    }
+
+    func updateAIVisionCloudModel(_ model: String) {
+        preferencesStore.updateAIVisionCloudModel(model)
+    }
+
+    func updateAIVisionSamplingIntervalSeconds(_ seconds: Double) {
+        preferencesStore.updateAIVisionSamplingIntervalSeconds(seconds)
+    }
+
+    func updateAIVisionDebounceThreshold(_ threshold: Int) {
+        preferencesStore.updateAIVisionDebounceThreshold(threshold)
+    }
+
+    func updateAIVisionExcludedApps(_ apps: String) {
+        preferencesStore.updateAIVisionExcludedApps(apps)
     }
 
     func clearFocusHistory() {

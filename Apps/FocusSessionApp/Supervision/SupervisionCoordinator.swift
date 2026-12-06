@@ -60,7 +60,7 @@ final class SupervisionCoordinator: ObservableObject, SupervisionCoordinatorProt
 
     func checkPermissions() async {
         let isSignedIn = accountViewModel.isSignedIn
-        let cameraStatus = await checkCameraPermission()
+        let cameraStatus = checkCameraPermission()
         let screenStatus = checkScreenRecordingPermission()
         permissionSnapshot = SupervisionPermissionSnapshot(
             isSignedIn: isSignedIn,
@@ -108,7 +108,21 @@ final class SupervisionCoordinator: ObservableObject, SupervisionCoordinatorProt
         }
     }
 
-    private func checkCameraPermission() async -> CameraPermissionState {
+    private func checkCameraPermission() -> CameraPermissionState {
+        #if os(macOS)
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        switch status {
+        case .authorized: return .authorized
+        case .denied, .restricted: return .denied
+        case .notDetermined: return .notDetermined
+        @unknown default: return .notDetermined
+        }
+        #else
+        return .notDetermined
+        #endif
+    }
+
+    func requestCameraPermission() async -> CameraPermissionState {
         #if os(macOS)
         let status = AVCaptureDevice.authorizationStatus(for: .video)
         switch status {

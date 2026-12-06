@@ -63,13 +63,14 @@ final class AppShellViewModelTests: XCTestCase {
         XCTAssertEqual(
             AppSection.allCases.map(\.sidebarTitle),
             [
+                "主页",
                 "今日",
                 "规划",
                 "专注",
                 "白噪音",
                 "笔记",
+                "记忆",
                 "分析",
-                "对战",
                 "屏蔽",
                 "我的",
                 "设置"
@@ -78,11 +79,11 @@ final class AppShellViewModelTests: XCTestCase {
     }
 
     func testSectionTitlesAndSubtitlesAreLocalizedToChinese() {
+        XCTAssertEqual(AppSection.home.title, "主页")
         XCTAssertEqual(AppSection.tasks.title, "今日")
         XCTAssertEqual(AppSection.plan.title, "规划")
         XCTAssertEqual(AppSection.currentSession.title, "当前专注")
         XCTAssertEqual(AppSection.analytics.title, "数据分析")
-        XCTAssertEqual(AppSection.pk.title, "专注对战")
         XCTAssertEqual(AppSection.account.title, "个人主页")
         XCTAssertEqual(AppSection.settings.subtitle, "调整行为与集成功能。")
     }
@@ -255,7 +256,7 @@ final class AppShellViewModelTests: XCTestCase {
         XCTAssertTrue(appShellContents.contains("await accountViewModel.restoreSession()"))
     }
 
-    func testAppShellUsesPKRepositoryFactoryForFallbackMode() throws {
+    func testAppShellDoesNotRouteFactorySection() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -263,9 +264,7 @@ final class AppShellViewModelTests: XCTestCase {
         let appShellFileURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/AppShell/AppShellView.swift")
         let appShellContents = try String(contentsOf: appShellFileURL, encoding: .utf8)
 
-        XCTAssertTrue(appShellContents.contains("PKRepositoryFactory.makeRoomRepository()"))
-        XCTAssertTrue(appShellContents.contains("PKRepositoryFactory.makePKSessionRepository()"))
-        XCTAssertTrue(appShellContents.contains("PKRepositoryFactory.makeLeaderboardRepository()"))
+        XCTAssertFalse(appShellContents.contains("HomeGameView(viewModel: homeGameViewModel)"))
     }
 
     func testAppShellSharesAnalyticsViewModelAndRefreshesHistoryConsumersAfterSessionSubmit() throws {
@@ -371,6 +370,293 @@ final class AppShellViewModelTests: XCTestCase {
         XCTAssertTrue(
             projectContents.contains("TEST_HOST: $(BUILT_PRODUCTS_DIR)/TodayFocus.app/Contents/MacOS/TodayFocus"),
             "The app test host should follow the renamed TodayFocus bundle and executable."
+        )
+    }
+
+    func testAccountDashboardIncludesInlineBioAndWordCloudAndRemovesBulkyBioCard() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let accountViewURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/Account/AccountDashboardView.swift")
+        let contents = try String(contentsOf: accountViewURL, encoding: .utf8)
+
+        // 1. Inline bio editing directly under name
+        XCTAssertTrue(
+            contents.contains("isEditingBio"),
+            "Account dashboard should support isEditingBio state."
+        )
+        XCTAssertTrue(
+            contents.contains("点击添加个人简介") || contents.contains("点击编辑个人简介"),
+            "Account dashboard should provide direct inline bio display and edit entry under the name."
+        )
+
+        // 2. Word cloud section
+        XCTAssertTrue(
+            contents.contains("personaWordCloudSection"),
+            "Account dashboard should render the persona word cloud section."
+        )
+        XCTAssertTrue(
+            contents.contains("注意力差") && contents.contains("容易分心"),
+            "Word cloud generator should generate distraction warning tags when distractions are high."
+        )
+        XCTAssertTrue(
+            contents.contains("懒惰") && contents.contains("拖延晚期"),
+            "Word cloud generator should generate laziness warning tags when tasks remain incomplete."
+        )
+        XCTAssertTrue(
+            contents.contains("深度专注") && contents.contains("心流大师"),
+            "Word cloud generator should generate high-focus tags when focus quality is superior."
+        )
+
+        // 3. Bulky separate bio card is removed
+        XCTAssertFalse(
+            contents.contains("AppPromptedTextEditor"),
+            "The separate bulky AppPromptedTextEditor card for bio should be removed in favor of inline editing."
+        )
+    }
+
+    func testHomeDashboardIncludesTaskDurationHorizontalBarChart() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let tasksViewURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/Tasks/TasksDashboardView.swift")
+        let contents = try String(contentsOf: tasksViewURL, encoding: .utf8)
+
+        // 1. Section presence in body
+        XCTAssertTrue(
+            contents.contains("TaskDurationBarChartCard"),
+            "Tasks dashboard should include TaskDurationBarChartCard."
+        )
+
+        // 2. Elements matching reference image
+        XCTAssertTrue(
+            contents.contains("任务耗时排行"),
+            "Tasks dashboard should display the task duration ranking title."
+        )
+        XCTAssertTrue(
+            contents.contains("chartAxis"),
+            "Chart should render a top scale axis with ticks matching the reference image."
+        )
+        XCTAssertTrue(
+            contents.contains("horizontalBarRow"),
+            "Chart should render horizontal bars for task durations."
+        )
+        XCTAssertTrue(
+            contents.contains("rankBadge") && contents.contains("NO."),
+            "Chart should display NO.1, NO.2, NO.3 badges on the top 3 task bars."
+        )
+
+        // 3. Time Scope filters: 每日, 每周, 每月, 每年, with daily as default
+        XCTAssertTrue(
+            contents.contains("enum TaskDurationTimeScope") &&
+            contents.contains("\"每日\"") &&
+            contents.contains("\"每周\"") &&
+            contents.contains("\"每月\"") &&
+            contents.contains("\"每年\""),
+            "Task duration ranking should provide daily, weekly, monthly, yearly scope options."
+        )
+        XCTAssertTrue(
+            contents.contains("selectedDurationScope: TaskDurationTimeScope = .daily"),
+            "Task duration ranking should default to daily."
+        )
+        XCTAssertTrue(
+            contents.contains("durationScopeSelector"),
+            "Chart header should include the durationScopeSelector for switching time periods."
+        )
+    }
+
+    func testHomeDashboardAnxietyGaugeAndLevelEvaluation() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let homeViewURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/Home/HomeDashboardView.swift")
+        let contents = try String(contentsOf: homeViewURL, encoding: .utf8)
+
+        // 1. Verify removal of old golden glow and presence of rainbow gauge
+        XCTAssertFalse(
+            contents.contains("imperialGoldGradient"),
+            "Home dashboard avatar should no longer use imperial gold gradient."
+        )
+        XCTAssertFalse(
+            contents.contains("isGlowing"),
+            "Home dashboard avatar should no longer have glowing animation state."
+        )
+        XCTAssertTrue(
+            contents.contains("GaugeArcSegmentShape"),
+            "Home dashboard should define GaugeArcSegmentShape for gauge rendering."
+        )
+        XCTAssertTrue(
+            contents.contains("AnxietyGaugeSegment"),
+            "Home dashboard should define AnxietyGaugeSegment."
+        )
+        XCTAssertTrue(
+            contents.contains("AnxietyLevel"),
+            "Home dashboard should define AnxietyLevel."
+        )
+
+        // 2. Verify all 5 anxiety levels
+        XCTAssertEqual(AnxietyLevel.allCases.count, 5)
+        XCTAssertEqual(AnxietyLevel.allCases.map(\.title), ["低", "中低", "中", "中高", "高"])
+
+        // 3. Verify 5 segments geometry spanning 180° to 360° (upper semicircle)
+        let segments = AnxietyGaugeSegment.allSegments
+        XCTAssertEqual(segments.count, 5)
+        XCTAssertEqual(segments.first?.startAngle.degrees ?? 0, 180.0, accuracy: 0.01)
+        XCTAssertEqual(segments.last?.endAngle.degrees ?? 0, 360.0, accuracy: 0.01)
+
+        // 4. Verify evaluation logic
+        let calmLevel = HomeDashboardView.evaluateAnxietyLevel(
+            records: [],
+            tasks: [],
+            todayFocusMinutes: 60
+        )
+        XCTAssertEqual(calmLevel, .low)
+
+        // High anxiety test case: overdue and high priority tasks
+        let calendar = Calendar.current
+        let now = Date()
+        let overdueDate = calendar.date(byAdding: .day, value: -2, to: now)!
+        let overdueTasks = (0..<4).map { i in
+            FocusTask(
+                id: UUID(),
+                title: "Overdue \(i)",
+                estimatedMinutes: 25,
+                priority: .high,
+                endAt: overdueDate,
+                isCompleted: false
+            )
+        }
+        let highAnxietyLevel = HomeDashboardView.evaluateAnxietyLevel(
+            records: [],
+            tasks: overdueTasks,
+            todayFocusMinutes: 0,
+            referenceDate: now,
+            calendar: calendar
+        )
+        XCTAssertTrue(highAnxietyLevel >= .mediumHigh)
+    }
+
+    func testHomeDashboardStartFocusTaskPickerAndCurrentSessionRestGrayOverlay() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        // 1. Verify HomeDashboardView start focus task picker popover
+        let homeViewURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/Home/HomeDashboardView.swift")
+        let homeContents = try String(contentsOf: homeViewURL, encoding: .utf8)
+
+        XCTAssertTrue(
+            homeContents.contains("isShowingStartFocusTaskPicker"),
+            "Home dashboard should track state for showing task picker popover upon clicking 开始专注."
+        )
+        XCTAssertTrue(
+            homeContents.contains("startFocusTaskPickerPopover"),
+            "Home dashboard should define startFocusTaskPickerPopover for direct task selection."
+        )
+        XCTAssertTrue(
+            homeContents.contains("handleStartFocus"),
+            "Home dashboard should start focus session directly when a task in the box is clicked."
+        )
+        XCTAssertTrue(
+            homeContents.contains("handleStartFreeFocus"),
+            "Home dashboard should allow free focus directly from task picker box."
+        )
+
+        // 2. Verify CurrentSessionView top right "休息" button and semi-transparent gray overlay
+        let currentSessionURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/CurrentSession/CurrentSessionView.swift")
+        let sessionContents = try String(contentsOf: currentSessionURL, encoding: .utf8)
+
+        XCTAssertTrue(
+            sessionContents.contains("isResting"),
+            "CurrentSessionView should have isResting computed property based on intention and break phase."
+        )
+        XCTAssertTrue(
+            sessionContents.contains("\"休息\"") && sessionContents.contains("\"休息中\""),
+            "CurrentSessionView top right button should display 休息 / 休息中."
+        )
+        XCTAssertTrue(
+            sessionContents.contains("AppRestPalette.surfaceLight") || sessionContents.contains("Color(red: 0.35, green: 0.37, blue: 0.40)"),
+            "CurrentSessionView should render resting card color when resting."
+        )
+        XCTAssertFalse(
+            sessionContents.contains("Color(red: 0.35, green: 0.37, blue: 0.40)\n                        .opacity(0.35)\n                        .ignoresSafeArea()"),
+            "CurrentSessionView should not tint entire screen below navigation bar when resting."
+        )
+    }
+
+    func testAnxietyBreakdownEvaluationAndModalDataIntegrity() throws {
+        // 1. Verify breakdown calculation in low anxiety scenario
+        let calmBreakdown = HomeDashboardView.evaluateAnxietyBreakdown(
+            records: [],
+            tasks: [],
+            todayFocusMinutes: 60
+        )
+        XCTAssertEqual(calmBreakdown.baseScore, 25.0)
+        XCTAssertEqual(calmBreakdown.level, .low)
+        XCTAssertTrue(calmBreakdown.clampedScore < 20.0)
+        XCTAssertEqual(calmBreakdown.overdueTasksCount, 0)
+        XCTAssertEqual(calmBreakdown.highPriorityIncompleteCount, 0)
+        XCTAssertEqual(calmBreakdown.incompleteTasksCount, 0)
+
+        // 2. Verify breakdown calculation in high anxiety scenario
+        let calendar = Calendar.current
+        let now = Date()
+        let overdueDate = calendar.date(byAdding: .day, value: -3, to: now)!
+        let overdueTasks = (0..<4).map { i in
+            FocusTask(
+                id: UUID(),
+                title: "Urgent Task \(i)",
+                estimatedMinutes: 30,
+                priority: .high,
+                endAt: overdueDate,
+                isCompleted: false
+            )
+        }
+        let highBreakdown = HomeDashboardView.evaluateAnxietyBreakdown(
+            records: [],
+            tasks: overdueTasks,
+            todayFocusMinutes: 0,
+            referenceDate: now,
+            calendar: calendar
+        )
+        XCTAssertEqual(highBreakdown.overdueTasksCount, 4)
+        XCTAssertEqual(highBreakdown.overdueScore, 25.0)
+        XCTAssertEqual(highBreakdown.highPriorityIncompleteCount, 4)
+        XCTAssertEqual(highBreakdown.highPriorityScore, 18.0)
+        XCTAssertTrue(highBreakdown.clampedScore >= 60.0)
+        XCTAssertTrue(highBreakdown.level >= .mediumHigh)
+
+        // 3. Verify modal and explanation view code structure
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let homeViewURL = root.appendingPathComponent("Apps/FocusSessionApp/UI/Home/HomeDashboardView.swift")
+        let homeContents = try String(contentsOf: homeViewURL, encoding: .utf8)
+
+        XCTAssertTrue(
+            homeContents.contains("isShowingAnxietyExplanation"),
+            "HomeDashboardView should track isShowingAnxietyExplanation state."
+        )
+        XCTAssertTrue(
+            homeContents.contains("anxietyExplanationModal"),
+            "HomeDashboardView should provide centered anxietyExplanationModal overlay."
+        )
+        XCTAssertTrue(
+            homeContents.contains("AnxietyExplanationCard"),
+            "HomeDashboardView should define AnxietyExplanationCard component."
+        )
+        XCTAssertTrue(
+            homeContents.contains("数据来源") && homeContents.contains("算法构成与加权规则"),
+            "AnxietyExplanationCard should explain both data sources and algorithm composition."
+        )
+        XCTAssertTrue(
+            homeContents.contains("我知道了"),
+            "AnxietyExplanationCard should provide primary confirmation dismissal button."
         )
     }
 }

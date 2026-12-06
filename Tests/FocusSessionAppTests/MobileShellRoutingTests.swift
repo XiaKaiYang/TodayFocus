@@ -18,15 +18,15 @@ final class MobileShellRoutingTests: XCTestCase {
         XCTAssertNil(MobilePrimaryTab.more.rootSection)
         XCTAssertEqual(
             MobilePrimaryTab.moreSections,
-            [.whiteNoise, .analytics, .account, .settings]
+            [.whiteNoise, .memories, .account, .settings]
         )
     }
 
     func testPhoneLaunchRoutingMapsSecondarySectionsIntoMoreTab() {
-        let state = MobileShellRouting.phoneLaunchState(preferredSection: .analytics)
+        let state = MobileShellRouting.phoneLaunchState(preferredSection: .memories)
 
         XCTAssertEqual(state.selectedTab, .more)
-        XCTAssertEqual(state.selectedMoreSection, .analytics)
+        XCTAssertEqual(state.selectedMoreSection, .memories)
     }
 
     func testPhoneLaunchRoutingFallsBackWhenSectionIsUnsupportedOnIOS() {

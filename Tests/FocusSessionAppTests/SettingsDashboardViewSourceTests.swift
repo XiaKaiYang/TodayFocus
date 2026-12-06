@@ -2,7 +2,7 @@ import XCTest
 
 final class SettingsDashboardViewSourceTests: XCTestCase {
     func testStartupSettingsExposePlanGoalLaunchExpansionPreference() throws {
-        let root = "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp"
+        let root = "\(TestSourceRoot.path)/Apps/FocusSessionApp"
         let settingsSource = try String(
             contentsOfFile: "\(root)/UI/Settings/SettingsDashboardView.swift",
             encoding: .utf8

@@ -28,7 +28,7 @@ struct BlockerSettingsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("屏蔽器")
                 .font(.system(size: 34, weight: .bold, design: .rounded))
                 .foregroundStyle(AppSurfaceTheme.primaryText)
@@ -86,7 +86,7 @@ struct BlockerSettingsView: View {
             AppSegmentedControl(
                 options: BlockerTargetKind.allCases,
                 selection: $viewModel.newTargetKind,
-                tint: Color(red: 0.39, green: 0.56, blue: 0.82)
+                tint: AppControlPalette.blockerAccent
             ) { kind in
                 kind.title
             }
@@ -94,7 +94,7 @@ struct BlockerSettingsView: View {
             AppSegmentedControl(
                 options: [.deny, .allow],
                 selection: $viewModel.newRuleMode,
-                tint: Color(red: 0.86, green: 0.47, blue: 0.47)
+                tint: AppControlPalette.blockerWarn
             ) { mode in
                 switch mode {
                 case .deny:
@@ -130,7 +130,7 @@ struct BlockerSettingsView: View {
     }
 
     private var rulesOverview: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("规则概览")
                 .font(.headline)
                 .foregroundStyle(AppSurfaceTheme.primaryText)
@@ -150,7 +150,7 @@ struct BlockerSettingsView: View {
     }
 
     private func ruleSection(title: String, rules: [BlockingRule]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppSurfaceTheme.secondaryText)
@@ -182,8 +182,8 @@ struct BlockerSettingsView: View {
                         }
                         .buttonStyle(
                             AppGlassButtonStyle(
-                                tint: Color(red: 0.90, green: 0.40, blue: 0.42),
-                                foregroundColor: Color(red: 0.63, green: 0.18, blue: 0.20)
+                                tint: AppDangerPalette.soft,
+                                foregroundColor: AppDangerPalette.text
                             )
                         )
                     }
@@ -194,7 +194,7 @@ struct BlockerSettingsView: View {
     }
 
     private var eventsCard: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("屏蔽统计")
                 .font(.headline)
                 .foregroundStyle(AppSurfaceTheme.primaryText)
@@ -235,7 +235,7 @@ struct BlockerSettingsView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppCardSurface(style: .soft, cornerRadius: 24))
+        .background(AppCardSurface(style: .soft, cornerRadius: 22))
     }
 
     private func ruleTitle(_ rule: BlockingRule) -> String {

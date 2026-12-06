@@ -49,6 +49,7 @@ final class SeatMonitorFramePipeline: NSObject, SeatMonitorFramePipelineProtocol
     }
 
     private func setupCaptureSession() {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
         let session = AVCaptureSession()
         session.sessionPreset = .low
 

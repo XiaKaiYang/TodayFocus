@@ -2,7 +2,7 @@ import XCTest
 
 final class TrashDashboardViewSourceTests: XCTestCase {
     func testTrashPageIsRemovedFromNavigationAndSource() throws {
-        let root = "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp"
+        let root = "\(TestSourceRoot.path)/Apps/FocusSessionApp"
         let appSectionSource = try String(
             contentsOfFile: "\(root)/UI/AppShell/AppSection.swift",
             encoding: .utf8

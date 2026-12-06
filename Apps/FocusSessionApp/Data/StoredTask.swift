@@ -8,6 +8,7 @@ final class StoredTask {
     var details: String?
     var estimatedMinutes: Int
     var priorityRawValue: String?
+    var isCountUp: Bool? = false
     var subtasksData: Data?
     var startAt: Date?
     var endAt: Date?
@@ -32,6 +33,7 @@ final class StoredTask {
         self.details = task.details
         self.estimatedMinutes = task.estimatedMinutes
         self.priorityRawValue = task.priority.rawValue
+        self.isCountUp = task.isCountUp
         self.subtasksData = Self.encodeSubtasks(task.subtasks)
         self.startAt = task.startAt
         self.endAt = task.endAt
@@ -56,6 +58,7 @@ final class StoredTask {
         details = task.details
         estimatedMinutes = task.estimatedMinutes
         priorityRawValue = task.priority.rawValue
+        isCountUp = task.isCountUp
         subtasksData = Self.encodeSubtasks(task.subtasks)
         startAt = task.startAt
         endAt = task.endAt
@@ -82,6 +85,7 @@ final class StoredTask {
             details: details,
             estimatedMinutes: estimatedMinutes,
             priority: TaskPriority(rawValue: priorityRawValue ?? "") ?? .none,
+            isCountUp: isCountUp ?? false,
             subtasks: Self.decodeSubtasks(from: subtasksData),
             startAt: startAt,
             endAt: endAt,

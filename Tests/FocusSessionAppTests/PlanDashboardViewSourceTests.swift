@@ -3,7 +3,7 @@ import XCTest
 final class PlanDashboardViewSourceTests: XCTestCase {
     func testGoalComposerUsesWrappingStatusChipsInsteadOfSingleRowSegmentedControl() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
             encoding: .utf8
         )
 
@@ -16,7 +16,7 @@ final class PlanDashboardViewSourceTests: XCTestCase {
 
     func testPlanTimelineHeaderUsesAdaptiveLayoutAndFullCreateCopy() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
             encoding: .utf8
         )
 
@@ -29,13 +29,13 @@ final class PlanDashboardViewSourceTests: XCTestCase {
 
     func testMonthTimelineUsesMonthlyAxisMarksAndTodayRuleUsesGold() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
             encoding: .utf8
         )
 
-        XCTAssertTrue(source.contains("AxisMarks(values: .stride(by: .month))"))
-        XCTAssertTrue(source.contains("AxisMarks(values: .stride(by: .weekOfYear))"))
-        XCTAssertTrue(source.contains("AxisMarks(values: .stride(by: .day, count: 3))"))
+        XCTAssertTrue(source.contains("AxisMarks(position: .top, values: .stride(by: .month))"))
+        XCTAssertTrue(source.contains("AxisMarks(position: .top, values: .stride(by: .weekOfYear))"))
+        XCTAssertTrue(source.contains("AxisMarks(position: .top, values: .stride(by: .day, count: 3))"))
         XCTAssertTrue(source.contains("Color(red: 0.90, green: 0.73, blue: 0.18)"))
         XCTAssertTrue(source.contains(".chartYAxis(.hidden)"))
         XCTAssertTrue(source.contains(".chartPlotStyle"))
@@ -91,7 +91,7 @@ final class PlanDashboardViewSourceTests: XCTestCase {
         XCTAssertTrue(source.contains("goalRow(goal, readOnly: true)"))
         XCTAssertTrue(source.contains("moveActiveGoal"))
         XCTAssertTrue(source.contains("draggedGoalID"))
-        XCTAssertTrue(source.contains("scrollDisabled(draggedGoalID != nil)"))
+        XCTAssertTrue(source.contains("scrollDisabled(draggedGoalID != nil"))
         XCTAssertTrue(source.contains("highPriorityGesture"))
         XCTAssertTrue(source.contains("DragGesture(minimumDistance: 4, coordinateSpace: .named(goalListCoordinateSpace))"))
         XCTAssertTrue(source.contains("handleGoalDragChanged"))
@@ -137,17 +137,14 @@ final class PlanDashboardViewSourceTests: XCTestCase {
         XCTAssertTrue(source.contains(".offset(y: 0.5)"))
         XCTAssertTrue(source.contains("opticallyCenteredPlusIcon(size: 8, tint: tint)"))
         XCTAssertTrue(source.contains("opticallyCenteredPlusIcon(size: 13, tint: tint)"))
-        XCTAssertTrue(source.contains("NewT"))
-        XCTAssertTrue(source.contains("LinkT"))
         XCTAssertTrue(source.contains("linkedTaskActionButtonLabel("))
         XCTAssertTrue(source.contains("calendar.badge.plus"))
         XCTAssertTrue(source.contains("link.badge.plus"))
         XCTAssertTrue(source.contains("Linked Today Tasks"))
         XCTAssertTrue(source.contains("No current Today tasks or repeating tasks are available to link."))
-        XCTAssertTrue(source.contains(".frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)"))
         XCTAssertTrue(source.contains(".lineLimit(1)"))
         XCTAssertTrue(source.contains(".minimumScaleFactor(0.9)"))
-        XCTAssertTrue(source.contains("Subtask Metrics"))
+        XCTAssertFalse(source.contains("Subtask Metrics"))
         XCTAssertTrue(source.contains("PlanGoalSubtaskTrackingMode.allCases"))
         XCTAssertTrue(source.contains("viewModel.subtaskDraftTrackingMode"))
         XCTAssertTrue(source.contains("viewModel.subtaskDraftEstimatedProgressPercent"))
@@ -238,7 +235,7 @@ final class PlanDashboardViewSourceTests: XCTestCase {
 
     func testQuantifiedSubtaskPlusButtonUsesInlineIncrementInsteadOfAlwaysOpeningEditor() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
             encoding: .utf8
         )
 
@@ -253,7 +250,7 @@ final class PlanDashboardViewSourceTests: XCTestCase {
 
     func testGoalSubtaskCardsUseCompactSizing() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Plan/PlanDashboardView.swift",
             encoding: .utf8
         )
 

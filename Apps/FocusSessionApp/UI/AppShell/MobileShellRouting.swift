@@ -55,12 +55,12 @@ enum MobilePrimaryTab: String, CaseIterable, Hashable, Identifiable {
     }
 
     static var moreSections: [AppSection] {
-        [.whiteNoise, .analytics, .account, .settings]
+        [.whiteNoise, .memories, .account, .settings]
     }
 
     static func tab(for section: AppSection) -> MobilePrimaryTab {
         switch section {
-        case .tasks:
+        case .home, .tasks:
             .tasks
         case .currentSession:
             .currentSession
@@ -68,7 +68,7 @@ enum MobilePrimaryTab: String, CaseIterable, Hashable, Identifiable {
             .plan
         case .notes:
             .notes
-        case .whiteNoise, .analytics, .account, .settings, .blocker, .pk:
+        case .whiteNoise, .memories, .account, .settings, .blocker, .analytics:
             .more
         }
     }

@@ -18,8 +18,8 @@ final class AccountViewModel: ObservableObject {
 
     init(
         accountService: any AccountServicing = AccountService(),
-        profileRepository: any UserPublicProfileRepositoryProtocol = UserPublicProfileRepository(),
-        cloudProfileSyncAvailabilityProvider: @escaping @Sendable () -> Bool = CloudKitDatabaseProvider.isAvailable
+        profileRepository: any UserPublicProfileRepositoryProtocol = SupabaseUserPublicProfileRepository(),
+        cloudProfileSyncAvailabilityProvider: @escaping @Sendable () -> Bool = { true }
     ) {
         self.accountService = accountService
         self.profileRepository = profileRepository
@@ -38,16 +38,48 @@ final class AccountViewModel: ObservableObject {
         }
     }
 
-    func signIn() {
+    func signIn(email: String, password: String) {
         Task {
             state = .signingIn
             do {
-                let identity = try await accountService.signIn()
+                let identity = try await accountService.signIn(email: email, password: password)
                 await loadProfile(for: identity)
             } catch {
                 state = .error(error.localizedDescription)
             }
         }
+    }
+
+    func signUp(email: String, password: String, displayName: String) {
+        Task {
+            state = .signingIn
+            do {
+                let identity = try await accountService.signUp(email: email, password: password, displayName: displayName)
+                await loadProfile(for: identity)
+            } catch {
+                state = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    func signInWithApple() {
+        Task {
+            state = .signingIn
+            do {
+                let identity = try await accountService.signInWithApple()
+                await loadProfile(for: identity)
+            } catch {
+                state = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    func signIn() {
+        signInWithApple()
+    }
+
+    func dismissError() {
+        state = .signedOut
     }
 
     func signOut() {
@@ -69,6 +101,50 @@ final class AccountViewModel: ObservableObject {
         }
 
         state = .ready(identity, updatedProfile)
+    }
+
+    func updateDisplayName(_ name: String) async throws {
+        guard case let .ready(identity, profile) = state else {
+            throw AccountProfileUpdateError.notReady
+        }
+
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+        var updatedProfile = profile
+        updatedProfile.displayName = trimmedName
+
+        if cloudProfileSyncAvailabilityProvider() {
+            try await profileRepository.upsert(updatedProfile)
+        }
+
+        let updatedIdentity = AccountIdentity(
+            userID: identity.userID,
+            displayName: trimmedName,
+            email: identity.email,
+            avatar: identity.avatar
+        )
+        state = .ready(updatedIdentity, updatedProfile)
+    }
+
+    func updateAvatar(_ avatar: String) async throws {
+        guard case let .ready(identity, profile) = state else {
+            throw AccountProfileUpdateError.notReady
+        }
+
+        var updatedProfile = profile
+        updatedProfile.avatar = avatar
+
+        if cloudProfileSyncAvailabilityProvider() {
+            try await profileRepository.upsert(updatedProfile)
+        }
+
+        let updatedIdentity = AccountIdentity(
+            userID: identity.userID,
+            displayName: identity.displayName,
+            email: identity.email,
+            avatar: avatar
+        )
+        state = .ready(updatedIdentity, updatedProfile)
     }
 
     var currentUserID: String? {

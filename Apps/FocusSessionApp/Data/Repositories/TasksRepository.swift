@@ -103,33 +103,33 @@ final class LinkedTaskSettlementCoordinator {
             return
         }
 
-        guard let settledLinkedSubtaskID = task.settledLinkedSubtaskID else {
+        if let settledLinkedSubtaskID = task.settledLinkedSubtaskID {
+            guard let goalAndIndex = try goalAndSubtaskIndex(for: settledLinkedSubtaskID) else {
+                throw LinkedTaskSettlementCoordinatorError.settledSubtaskMissing
+            }
+            guard goalAndIndex.goal.subtasks[goalAndIndex.index].trackingMode == .quantified else {
+                throw LinkedTaskSettlementCoordinatorError.settledSubtaskNoLongerSupportsLinking
+            }
+
+            var updatedGoal = goalAndIndex.goal
+            updatedGoal.subtasks[goalAndIndex.index].baselineValue -= task.settledContributionValue ?? 0
+            try planGoalsRepository.update(updatedGoal)
+
             var updatedTask = task
             updatedTask.isCompleted = false
             updatedTask.completedAt = nil
+            updatedTask.linkedSubtaskID = settledLinkedSubtaskID
+            updatedTask.contributionValue = task.settledContributionValue
+            updatedTask.settledLinkedSubtaskID = nil
+            updatedTask.settledContributionValue = nil
             try tasksRepository.update(updatedTask)
-            return
-        }
 
-        guard let goalAndIndex = try goalAndSubtaskIndex(for: settledLinkedSubtaskID) else {
-            throw LinkedTaskSettlementCoordinatorError.settledSubtaskMissing
+            if let recurrenceSeriesID = task.recurrenceSeriesID {
+                try tasksRepository.cleanupUncompletedRecurringSuccessors(for: recurrenceSeriesID, except: id)
+            }
+        } else {
+            try tasksRepository.restoreTask(id: id)
         }
-        guard goalAndIndex.goal.subtasks[goalAndIndex.index].trackingMode == .quantified else {
-            throw LinkedTaskSettlementCoordinatorError.settledSubtaskNoLongerSupportsLinking
-        }
-
-        var updatedGoal = goalAndIndex.goal
-        updatedGoal.subtasks[goalAndIndex.index].baselineValue -= task.settledContributionValue ?? 0
-        try planGoalsRepository.update(updatedGoal)
-
-        var updatedTask = task
-        updatedTask.isCompleted = false
-        updatedTask.completedAt = nil
-        updatedTask.linkedSubtaskID = settledLinkedSubtaskID
-        updatedTask.contributionValue = task.settledContributionValue
-        updatedTask.settledLinkedSubtaskID = nil
-        updatedTask.settledContributionValue = nil
-        try tasksRepository.update(updatedTask)
     }
 
     private func shouldSettleLinkedContributionOnCompletion(for task: FocusTask) -> Bool {
@@ -160,6 +160,10 @@ final class LinkedTaskSettlementCoordinator {
     }
 }
 
+extension Notification.Name {
+    static let focusTasksDidChange = Notification.Name("FocusSession.focusTasksDidChange")
+}
+
 @MainActor
 final class TasksRepository {
     let modelContext: ModelContext
@@ -168,9 +172,14 @@ final class TasksRepository {
         self.modelContext = modelContext
     }
 
+    private func notifyTasksChanged() {
+        NotificationCenter.default.post(name: .focusTasksDidChange, object: nil)
+    }
+
     func save(_ task: FocusTask) throws {
         modelContext.insert(StoredTask(task: task))
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     func update(_ task: FocusTask) throws {
@@ -181,11 +190,13 @@ final class TasksRepository {
         if let storedTask = try modelContext.fetch(descriptor).first {
             storedTask.update(from: task)
             try modelContext.save()
+            notifyTasksChanged()
             return
         }
 
         modelContext.insert(StoredTask(task: task))
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     func updateRecurringInstance(
@@ -212,6 +223,7 @@ final class TasksRepository {
         }
 
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     func unlinkRecurringSeries(representedBy task: FocusTask) throws {
@@ -237,6 +249,7 @@ final class TasksRepository {
             }
 
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     func task(id: UUID) throws -> FocusTask? {
@@ -275,6 +288,47 @@ final class TasksRepository {
         }
 
         try modelContext.save()
+        notifyTasksChanged()
+    }
+
+    func restoreTask(id: UUID) throws {
+        let taskID = id
+        let descriptor = FetchDescriptor<StoredTask>(
+            predicate: #Predicate<StoredTask> { $0.id == taskID }
+        )
+        guard let storedTask = try modelContext.fetch(descriptor).first else {
+            return
+        }
+
+        let currentTask = storedTask.domainModel
+        guard currentTask.isCompleted else {
+            return
+        }
+
+        var updatedTask = currentTask
+        updatedTask.isCompleted = false
+        updatedTask.completedAt = nil
+        storedTask.update(from: updatedTask)
+
+        if let recurrenceSeriesID = currentTask.recurrenceSeriesID {
+            try cleanupUncompletedRecurringSuccessors(for: recurrenceSeriesID, except: taskID)
+        } else {
+            try modelContext.save()
+            notifyTasksChanged()
+        }
+    }
+
+    func cleanupUncompletedRecurringSuccessors(for recurrenceSeriesID: UUID, except preservedID: UUID) throws {
+        let allStored = try modelContext.fetch(FetchDescriptor<StoredTask>())
+        allStored
+            .filter { stored in
+                stored.id != preservedID &&
+                stored.isCompleted == false &&
+                stored.recurrenceSeriesID == recurrenceSeriesID
+            }
+            .forEach(modelContext.delete)
+        try modelContext.save()
+        notifyTasksChanged()
     }
 
     func delete(id: UUID) throws {
@@ -285,6 +339,7 @@ final class TasksRepository {
         if let storedTask = try modelContext.fetch(descriptor).first {
             modelContext.delete(storedTask)
             try modelContext.save()
+            notifyTasksChanged()
         }
     }
 
@@ -299,12 +354,14 @@ final class TasksRepository {
             .filter(\.isCompleted)
             .forEach(modelContext.delete)
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     func deleteAll() throws {
         let descriptor = FetchDescriptor<StoredTask>()
         try modelContext.fetch(descriptor).forEach(modelContext.delete)
         try modelContext.save()
+        notifyTasksChanged()
     }
 
     private func recurringSuccessor(
@@ -330,6 +387,7 @@ final class TasksRepository {
             details: task.details,
             estimatedMinutes: task.estimatedMinutes,
             priority: task.priority,
+            isCountUp: task.isCountUp,
             subtasks: task.resettingSubtasks(),
             createdAt: visibleFrom,
             linkedSubtaskID: task.linkedSubtaskID,

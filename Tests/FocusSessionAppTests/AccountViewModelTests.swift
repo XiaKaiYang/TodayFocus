@@ -65,11 +65,11 @@ final class AccountViewModelTests: XCTestCase {
         let vm = makeViewModel(accountService: stub, profileRepository: profileRepo)
 
         await vm.restoreSession()
-        try await vm.updateBio("专注对战产品设计者")
+        try await vm.updateBio("专注产品设计者")
 
-        XCTAssertEqual(vm.currentProfile?.bio, "专注对战产品设计者")
+        XCTAssertEqual(vm.currentProfile?.bio, "专注产品设计者")
         let saved = await profileRepo.profiles["u4"]
-        XCTAssertEqual(saved?.bio, "专注对战产品设计者")
+        XCTAssertEqual(saved?.bio, "专注产品设计者")
     }
 
     private func makeViewModel(

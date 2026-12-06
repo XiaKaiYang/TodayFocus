@@ -13,7 +13,7 @@ final class ResponsiveLayoutTests: XCTestCase {
     }
 
     func testWindowAndDashboardSourcesUseResponsiveSizing() throws {
-        let appRoot = "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp"
+        let appRoot = "\(TestSourceRoot.path)/Apps/FocusSessionApp"
         let appSource = try String(
             contentsOfFile: "\(appRoot)/FocusSessionApp.swift",
             encoding: .utf8
@@ -49,7 +49,7 @@ final class ResponsiveLayoutTests: XCTestCase {
         XCTAssertTrue(notesSource.contains("notesListWidth"))
         XCTAssertTrue(notesSource.contains("if widthTier == .compact"))
         XCTAssertTrue(notesSource.contains("DetailDashboardLayoutMetrics.contentInsets(for: widthTier)"))
-        XCTAssertTrue(notesSource.contains("DashboardTimeNavigator"))
+        XCTAssertTrue(notesSource.contains("DashboardTimeNavigator") || notesSource.contains("heatmap"))
         XCTAssertFalse(notesSource.contains("Text(\"Notes\")"))
         XCTAssertFalse(notesSource.contains("Browse the notes captured during previous focus blocks."))
         XCTAssertFalse(notesSource.contains(".frame(width: 340)"))

@@ -17,7 +17,7 @@ final class PlanTimelinePresentationTests: XCTestCase {
     }
 
     func testMonthAxisSpacingUsesStrongerSeparationValues() {
-        XCTAssertEqual(PlanTimelinePresentation.monthAxisLabelTopPadding, 45)
+        XCTAssertEqual(PlanTimelinePresentation.monthAxisLabelTopPadding, 4)
         XCTAssertEqual(PlanTimelinePresentation.timelineCardTopPadding, 18)
         XCTAssertEqual(PlanTimelinePresentation.timelineCardBottomPadding, 2)
     }

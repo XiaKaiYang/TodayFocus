@@ -1,0 +1,29 @@
+name: Design Audit
+
+# 纯 Python 文本扫描，110 个 Swift 文件秒级完成，不需要 macOS runner。
+# 不设 paths 过滤：如果 workflow 被 paths 跳过，设为 required 的检查会一直
+# pending，反而卡住合并。扫描成本低，全量跑更省心。
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+
+jobs:
+  tokens:
+    name: 设计令牌守门
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # 先留一份阶梯快照再扫描。阶梯允许演进，但改动应该出现在 review 里，
+      # 而不是为了让 CI 变绿被悄悄放宽。
+      - name: 记录当前阶梯
+        run: python3 Tools/design-audit/audit.py --print-scales
+
+      - name: 扫描硬编码色 / 字号 / 圆角 / 间距
+        run: python3 Tools/design-audit/audit.py --strict

@@ -126,7 +126,7 @@ private struct AnalyticsPieChartCard<DetailContent: View>: View {
                 .foregroundStyle(AppSurfaceTheme.secondaryText)
                 .frame(maxWidth: .infinity, minHeight: 260)
         } else {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 AnalyticsPieGraphic(
                     slices: slices,
                     hoveredSliceID: $hoveredSliceID
@@ -207,11 +207,11 @@ private struct AnalyticsPieLegend: View {
     @Binding var hoveredSliceID: String?
 
     private let columns = [
-        GridItem(.adaptive(minimum: 120), spacing: 10)
+        GridItem(.adaptive(minimum: 120), spacing: 8)
     ]
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
             ForEach(slices) { slice in
                 let isHovered = hoveredSliceID == slice.id
 
@@ -228,7 +228,7 @@ private struct AnalyticsPieLegend: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppGlassRoundedSurface(cornerRadius: 14, tint: isHovered ? slice.color : nil))
+                .background(AppGlassRoundedSurface(cornerRadius: 12, tint: isHovered ? slice.color : nil))
                 .onHover { isHovering in
                     if isHovering {
                         hoveredSliceID = slice.id
@@ -254,9 +254,9 @@ private struct AnalyticsPieDetailPanel: View {
                 .font(.headline)
                 .foregroundStyle(AppSurfaceTheme.primaryText)
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(value)
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(AppSurfaceTheme.primaryText)
 
                 Text(emphasis)
@@ -270,7 +270,7 @@ private struct AnalyticsPieDetailPanel: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppGlassRoundedSurface(cornerRadius: 20, tint: tint))
+        .background(AppGlassRoundedSurface(cornerRadius: 22, tint: tint))
     }
 }
 
@@ -312,15 +312,7 @@ private struct AnalyticsPieSliceShape: Shape {
     }
 }
 
-private let analyticsPiePalette: [Color] = [
-    Color(red: 0.86, green: 0.38, blue: 0.34),
-    Color(red: 0.93, green: 0.64, blue: 0.29),
-    Color(red: 0.44, green: 0.70, blue: 0.48),
-    Color(red: 0.22, green: 0.62, blue: 0.67),
-    Color(red: 0.30, green: 0.48, blue: 0.78),
-    Color(red: 0.61, green: 0.45, blue: 0.74),
-    Color(red: 0.78, green: 0.46, blue: 0.58)
-]
+private let analyticsPiePalette: [Color] = AppChartPalette.series
 
 private func analyticsPieLayouts(for slices: [AnalyticsPieSliceDescriptor]) -> [AnalyticsPieSliceLayout] {
     let totalValue = max(slices.reduce(0) { $0 + $1.value }, 1)

@@ -116,6 +116,7 @@ struct FocusTask: Equatable, Identifiable {
     var details: String?
     var estimatedMinutes: Int
     var priority: TaskPriority
+    var isCountUp: Bool
     var subtasks: [TaskSubtask]
     var startAt: Date?
     var endAt: Date?
@@ -140,6 +141,7 @@ struct FocusTask: Equatable, Identifiable {
         details: String? = nil,
         estimatedMinutes: Int = 25,
         priority: TaskPriority = .none,
+        isCountUp: Bool = false,
         subtasks: [TaskSubtask] = [],
         startAt: Date? = nil,
         endAt: Date? = nil,
@@ -163,6 +165,7 @@ struct FocusTask: Equatable, Identifiable {
         self.details = details
         self.estimatedMinutes = estimatedMinutes
         self.priority = priority
+        self.isCountUp = isCountUp
         self.subtasks = subtasks
         self.startAt = startAt
         self.endAt = endAt

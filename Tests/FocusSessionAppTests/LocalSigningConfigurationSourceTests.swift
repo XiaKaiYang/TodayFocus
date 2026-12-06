@@ -3,7 +3,7 @@ import XCTest
 final class LocalSigningConfigurationSourceTests: XCTestCase {
     func testSharedXcconfigIncludesLocalSigningOverridesAndSafeDefaults() throws {
         let shared = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Config/Shared.xcconfig",
+            contentsOfFile: "\(TestSourceRoot.path)/Config/Shared.xcconfig",
             encoding: .utf8
         )
 
@@ -17,7 +17,7 @@ final class LocalSigningConfigurationSourceTests: XCTestCase {
 
     func testProjectUsesSigningVariablesInsteadOfHardcodedNo() throws {
         let project = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/project.yml",
+            contentsOfFile: "\(TestSourceRoot.path)/project.yml",
             encoding: .utf8
         )
 

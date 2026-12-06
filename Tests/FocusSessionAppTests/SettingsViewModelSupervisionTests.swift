@@ -1,4 +1,5 @@
 import XCTest
+import SwiftData
 @testable import FocusSession
 
 @MainActor
@@ -63,6 +64,17 @@ final class SettingsViewModelSupervisionTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         let preferencesStore = AppPreferencesStore(userDefaults: defaults)
-        return SettingsViewModel(preferencesStore: preferencesStore)
+        guard let container = try? FocusSessionModelContainer.makeInMemory() else {
+            return SettingsViewModel(preferencesStore: preferencesStore)
+        }
+        let modelContext = ModelContext(container)
+        return SettingsViewModel(
+            preferencesStore: preferencesStore,
+            focusSessionRepository: FocusSessionRepository(modelContext: modelContext),
+            tasksRepository: TasksRepository(modelContext: modelContext),
+            planGoalsRepository: PlanGoalsRepository(modelContext: modelContext),
+            rulesRepository: BlockingRuleRepository(modelContext: modelContext),
+            eventRepository: DistractionEventRepository(modelContext: modelContext)
+        )
     }
 }

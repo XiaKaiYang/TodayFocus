@@ -58,6 +58,7 @@ final class TasksViewModel: ObservableObject {
     @Published var newTaskTitle = ""
     @Published var newTaskDetails = ""
     @Published var newEstimatedMinutes = 25
+    @Published var newIsCountUp = false
     @Published var newTaskPriority: TaskPriority = .none
     @Published var newTaskRepeatRule: TaskRepeatRule = .none
     @Published var newTaskRepeatWeekday: TaskRepeatWeekday = .monday
@@ -74,7 +75,7 @@ final class TasksViewModel: ObservableObject {
     private let repository: TasksRepository
     private let linkedTaskSettlementCoordinator: LinkedTaskSettlementCoordinator
     private let onStartTask: ((FocusTask, TaskSubtask?) -> Void)?
-    private let onTasksChanged: (() -> Void)?
+    var onTasksChanged: (() -> Void)?
     private let soundEffectPlayer: SoundEffectPlaying?
     private let now: () -> Date
     private let calendar: Calendar
@@ -110,6 +111,14 @@ final class TasksViewModel: ObservableObject {
         load()
     }
 
+    var hasIncompleteTodayTasks: Bool {
+        hasIncompleteTodayTasks(at: now())
+    }
+
+    func hasIncompleteTodayTasks(at referenceDate: Date) -> Bool {
+        tasks.contains { isTask($0, visibleIn: .today, at: referenceDate) }
+    }
+
     var prioritySections: [TaskPrioritySection] {
         prioritySections(in: .today)
     }
@@ -138,6 +147,16 @@ final class TasksViewModel: ObservableObject {
                 }
                 return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
             }
+    }
+
+    var todayCompletedTasks: [FocusTask] {
+        let referenceDate = now()
+        return completedTasks.filter { task in
+            guard let completedAt = task.completedAt else {
+                return false
+            }
+            return calendar.isDate(completedAt, inSameDayAs: referenceDate)
+        }
     }
 
     var trashedTasks: [FocusTask] {
@@ -180,6 +199,7 @@ final class TasksViewModel: ObservableObject {
         newTaskTitle = task.title
         newTaskDetails = task.details ?? ""
         newEstimatedMinutes = task.estimatedMinutes
+        newIsCountUp = task.isCountUp
         newTaskPriority = task.priority
         taskSubtasksDraft = task.subtasks
         newTaskRepeatRule = task.repeatRule
@@ -206,6 +226,34 @@ final class TasksViewModel: ObservableObject {
     func createTask() -> Bool {
         composerMode = .create
         return saveTask()
+    }
+
+    @discardableResult
+    func quickCreateTask(title: String) -> FocusTask? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            return nil
+        }
+
+        let task = FocusTask(
+            title: trimmedTitle,
+            estimatedMinutes: 25,
+            priority: .none,
+            displayOrder: 0
+        )
+
+        do {
+            try repository.save(task)
+            soundEffectPlayer?.play(
+                SoundPlaybackRequest(assetName: "light.wav", volume: 0.8)
+            )
+            load()
+            onTasksChanged?()
+            return task
+        } catch {
+            errorMessage = AppText.tr("Unable to create task.")
+            return nil
+        }
     }
 
     @discardableResult
@@ -278,6 +326,7 @@ final class TasksViewModel: ObservableObject {
                 details: trimmedDetails.isEmpty ? nil : trimmedDetails,
                 estimatedMinutes: newEstimatedMinutes,
                 priority: newTaskPriority,
+                isCountUp: newIsCountUp,
                 subtasks: sanitizedSubtasks,
                 startAt: startAt,
                 endAt: endAt,
@@ -301,6 +350,7 @@ final class TasksViewModel: ObservableObject {
                 details: trimmedDetails.isEmpty ? nil : trimmedDetails,
                 estimatedMinutes: newEstimatedMinutes,
                 priority: newTaskPriority,
+                isCountUp: newIsCountUp,
                 subtasks: sanitizedSubtasks,
                 startAt: startAt,
                 endAt: endAt,
@@ -378,11 +428,11 @@ final class TasksViewModel: ObservableObject {
     }
 
     func restoreTask(_ task: FocusTask) {
-        guard task.isCompleted else {
+        guard let currentTask = (try? repository.task(id: task.id)) ?? (tasks.first(where: { $0.id == task.id })), currentTask.isCompleted else {
             return
         }
 
-        var updatedTask = task
+        var updatedTask = currentTask
         updatedTask.isCompleted = false
         updatedTask.completedAt = nil
 
@@ -519,6 +569,7 @@ final class TasksViewModel: ObservableObject {
         newTaskTitle = ""
         newTaskDetails = ""
         newEstimatedMinutes = 25
+        newIsCountUp = false
         newTaskPriority = .none
         taskSubtasksDraft = []
         newTaskRepeatRule = .none

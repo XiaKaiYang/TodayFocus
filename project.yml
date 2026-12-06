@@ -34,6 +34,8 @@ settings:
 packages:
   FocusSessionCore:
     path: Packages/FocusSessionCore
+  GLTFSceneKit:
+    path: Packages/GLTFSceneKit
 
 targets:
   FocusSessionApp:
@@ -43,6 +45,7 @@ targets:
       - path: Apps/FocusSessionApp
     dependencies:
       - package: FocusSessionCore
+      - package: GLTFSceneKit
     info:
       path: Apps/FocusSessionApp/Info.plist
       properties:
@@ -52,7 +55,9 @@ targets:
             CFBundleURLSchemes:
               - todayfocus
         LSMinimumSystemVersion: "15.0"
-        NSCameraUsageDescription: TodayFocus 会使用摄像头来确认你在专注对战中的在座状态。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSCameraUsageDescription: TodayFocus 会使用摄像头来确认你在专注时段中的在座状态。
         NSPrincipalClass: NSApplication
         NSSupportsAutomaticTermination: true
         NSSupportsSuddenTermination: false
@@ -60,6 +65,7 @@ targets:
       path: Config/Entitlements/FocusSessionApp.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
         com.apple.security.application-groups:
           - group.com.example.FocusSession
         com.apple.developer.icloud-container-identifiers:
@@ -82,6 +88,7 @@ targets:
           - FocusSessionApp.swift
           - Blocking/**
           - DevTools/**
+          - HomeGame/**
           - UI/AppShell/AppShellView.swift
           - UI/AppShell/AppMenuTitleSynchronizer.swift
           - UI/AppShell/CurrentSessionStatusItemController.swift
@@ -204,6 +211,18 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
 
 schemes:
+  FocusSessionApp:
+    build:
+      targets:
+        FocusSessionApp: all
+        FocusSessionAppTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - FocusSessionAppTests
   FocusSessionSafari:
     build:
       targets:

@@ -64,6 +64,30 @@ final class DemoSnapshotRendererTests: XCTestCase {
         print("Current session shell setup snapshot written to \(outputURL.path)")
     }
 
+    func testRenderCurrentSessionCountUpWritesPNGToRequestedPath() throws {
+        let outputURL = outputURL(
+            environmentKey: "FOCUSSESSION_CURRENT_SESSION_COUNTUP_SNAPSHOT_OUTPUT_PATH"
+        )
+
+        try DemoSnapshotRenderer.renderCurrentSessionCountUp(to: outputURL)
+
+        let data = try Data(contentsOf: outputURL)
+        XCTAssertFalse(data.isEmpty)
+        print("Current session countup snapshot written to \(outputURL.path)")
+    }
+
+    func testRenderPlanSubtaskSheetWritesPNGToRequestedPath() throws {
+        let outputURL = outputURL(
+            environmentKey: "FOCUSSESSION_PLAN_SUBTASK_SNAPSHOT_OUTPUT_PATH"
+        )
+
+        try DemoSnapshotRenderer.renderPlanSubtaskSheet(to: outputURL)
+
+        let data = try Data(contentsOf: outputURL)
+        XCTAssertFalse(data.isEmpty)
+        print("Plan subtask sheet snapshot written to \(outputURL.path)")
+    }
+
     private func outputURL(environmentKey: String) -> URL {
         if let requestedPath = ProcessInfo.processInfo.environment[environmentKey] {
             return URL(fileURLWithPath: requestedPath)

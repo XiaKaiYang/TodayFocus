@@ -34,6 +34,12 @@ final class BlockerViewModelTests: XCTestCase {
         viewModel.syncSessionPhase(.focusing, autoEnableDuringFocus: true)
         XCTAssertTrue(viewModel.isBlockingEnabled)
 
+        viewModel.syncSessionPhase(.focusPaused, autoEnableDuringFocus: true)
+        XCTAssertFalse(viewModel.isBlockingEnabled)
+
+        viewModel.syncSessionPhase(.focusing, autoEnableDuringFocus: true)
+        XCTAssertTrue(viewModel.isBlockingEnabled)
+
         viewModel.syncSessionPhase(.completed, autoEnableDuringFocus: true)
         XCTAssertFalse(viewModel.isBlockingEnabled)
     }

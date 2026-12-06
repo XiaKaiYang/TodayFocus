@@ -67,4 +67,64 @@ final class FocusClockDialMathTests: XCTestCase {
         XCTAssertEqual(point.x, 100, accuracy: 0.001)
         XCTAssertGreaterThan(point.y, 100)
     }
+
+    func testFiveMinuteHapticTriggerOnlyOnFiveMinuteDetents() {
+        // Forward motion
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 0, to: 1))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 1, to: 2))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 2, to: 3))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 3, to: 4))
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 4, to: 5))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 5, to: 6))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 8, to: 9))
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 9, to: 10))
+
+        // Backward motion
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 10, to: 9))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 9, to: 8))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 7, to: 6))
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 6, to: 5))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 5, to: 4))
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 1, to: 0))
+
+        // Fast drag jumping across a 5-min mark
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 23, to: 27))
+        XCTAssertTrue(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 27, to: 23))
+
+        // Same minute or negative
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: 5, to: 5))
+        XCTAssertFalse(FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: -1, to: 5))
+    }
+
+    @MainActor
+    func testClockDialSoundPlayerPreloadAndPlay() {
+        let player = ClockDialSoundPlayer.shared
+        player.preloadSounds()
+        XCTAssertNotEqual(player.tickSoundID, 0, "Normal tick sound ID should be loaded successfully")
+        XCTAssertNotEqual(player.majorTickSoundID, 0, "Major tick sound ID should be loaded successfully")
+
+        // Calling playTick should execute cleanly without exceptions
+        player.playTick(isMajor: false)
+        player.playTick(isMajor: true)
+    }
+
+    func testDialMinuteChangesClassifyMajorAndMinorTicksCorrectly() {
+        var tickEvents: [(minute: Int, isMajor: Bool)] = []
+        var previousMinute = 0
+
+        for currentMinute in 1...60 {
+            let isMajor = FocusClockDialMath.shouldTriggerFiveMinuteHaptic(from: previousMinute, to: currentMinute)
+            tickEvents.append((minute: currentMinute, isMajor: isMajor))
+            previousMinute = currentMinute
+        }
+
+        XCTAssertEqual(tickEvents.count, 60)
+        for event in tickEvents {
+            if event.minute % 5 == 0 {
+                XCTAssertTrue(event.isMajor, "Minute \(event.minute) should trigger a major tick sound")
+            } else {
+                XCTAssertFalse(event.isMajor, "Minute \(event.minute) should trigger a regular tick sound")
+            }
+        }
+    }
 }

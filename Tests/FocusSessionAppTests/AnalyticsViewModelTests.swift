@@ -141,11 +141,11 @@ final class AnalyticsViewModelTests: XCTestCase {
 
     func testAnalyticsDashboardUsesPieChartsWithHoverDetails() throws {
         let dashboardSource = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Analytics/AnalyticsDashboardView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Analytics/AnalyticsDashboardView.swift",
             encoding: .utf8
         )
         let chartsSource = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Analytics/AnalyticsCharts.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Analytics/AnalyticsCharts.swift",
             encoding: .utf8
         )
 
@@ -155,8 +155,8 @@ final class AnalyticsViewModelTests: XCTestCase {
         XCTAssertTrue(dashboardSource.contains("专注时长"))
         XCTAssertTrue(dashboardSource.contains("已完成专注"))
         XCTAssertTrue(dashboardSource.contains("已记录笔记"))
-        XCTAssertTrue(dashboardSource.contains("Session Mood"))
-        XCTAssertTrue(dashboardSource.contains("viewModel.moodRows"))
+        XCTAssertFalse(dashboardSource.contains("Session Mood"))
+        XCTAssertFalse(dashboardSource.contains("viewModel.moodRows"))
         XCTAssertTrue(chartsSource.contains("onHover"))
         XCTAssertTrue(chartsSource.contains("AnalyticsPieSliceShape"))
     }
@@ -287,6 +287,64 @@ final class AnalyticsViewModelTests: XCTestCase {
         }
         XCTAssertEqual(months.count, 5)
         XCTAssertEqual(months.firstIndex(where: \.isSelected), 2)
+    }
+
+    func testAIVisionAnalyticsCalculation() throws {
+        let calendar = makeCalendar()
+        let now = makeDate(year: 2026, month: 3, day: 12, hour: 12, minute: 0)
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let context = ModelContext(container)
+        let sessionRepository = FocusSessionRepository(modelContext: context)
+
+        let t1 = makeDate(year: 2026, month: 3, day: 12, hour: 10, minute: 0)
+        let t2 = makeDate(year: 2026, month: 3, day: 12, hour: 10, minute: 1)
+        let t3 = makeDate(year: 2026, month: 3, day: 12, hour: 10, minute: 2)
+
+        AIVisionCoordinator.shared.auditHistory = [
+            FocusVerdict(
+                isFocused: true,
+                confidence: 0.98,
+                currentActivity: "编写代码",
+                reasoning: "正在使用 Xcode 编写 Swift 代码",
+                timestamp: t1,
+                durationSeconds: 30
+            ),
+            FocusVerdict(
+                isFocused: true,
+                confidence: 0.96,
+                currentActivity: "编写代码",
+                reasoning: "专注编写中",
+                timestamp: t2,
+                durationSeconds: 30
+            ),
+            FocusVerdict(
+                isFocused: false,
+                confidence: 0.92,
+                currentActivity: "Steam 游戏",
+                reasoning: "玩游戏分心",
+                timestamp: t3,
+                durationSeconds: 20
+            )
+        ]
+
+        let viewModel = AnalyticsViewModel(
+            focusSessionRepository: sessionRepository,
+            now: { now },
+            calendar: calendar
+        )
+
+        guard let aiSummary = viewModel.aiVisionSummary else {
+            return XCTFail("aiVisionSummary should not be nil")
+        }
+
+        XCTAssertEqual(aiSummary.totalAuditedSeconds, 80)
+        XCTAssertEqual(aiSummary.focusedSeconds, 60)
+        XCTAssertEqual(aiSummary.distractedSeconds, 20)
+        XCTAssertEqual(aiSummary.distractionCount, 1)
+        XCTAssertEqual(aiSummary.distractionActivities.count, 1)
+        XCTAssertEqual(aiSummary.distractionActivities.first?.activity, "Steam 游戏")
+        XCTAssertEqual(aiSummary.distractionActivities.first?.totalSeconds, 20)
+        XCTAssertEqual(aiSummary.recentVerdicts.count, 3)
     }
 
     private func makeCalendar() -> Calendar {

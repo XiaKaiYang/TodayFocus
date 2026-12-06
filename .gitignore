@@ -1,13 +1,21 @@
 .DS_Store
+.agents/
 .codex-build*/
 .omx/
 .playwright-cli/
 .venv-sim/
+.workbuddy-ai/
+**/__pycache__/
+*.pyc
+*.sqlite
+*.sqlite-*
 artifacts/
 build/
+DerivedData/
 Config/LocalSigning.xcconfig
 default.profraw
 docs/plans/
+dynamic_vision_transmission/
 findings.md
 progress.md
 task_plan.md
@@ -18,3 +26,6 @@ xcuserdata/
 
 Packages/FocusSessionCore/.build/
 Packages/FocusSessionCore/.swiftpm/
+Packages/FocusSessionCore/build-release/
+Tools/avatar-assets/
+Tools/wechat-bugfix-verify/evidence/

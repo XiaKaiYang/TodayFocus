@@ -1,6 +1,45 @@
 import Foundation
+import Combine
 import SwiftData
 import FocusSessionCore
+
+struct AIVisionAnalyticsSummary: Equatable {
+    let totalAuditedSeconds: Int
+    let focusedSeconds: Int
+    let distractedSeconds: Int
+    let focusRate: Double
+    let distractionCount: Int
+    let averageConfidence: Double
+    let distractionActivities: [AIVisionActivityBreakdown]
+    let recentVerdicts: [FocusVerdict]
+
+    init(
+        totalAuditedSeconds: Int = 0,
+        focusedSeconds: Int = 0,
+        distractedSeconds: Int = 0,
+        focusRate: Double = 0.0,
+        distractionCount: Int = 0,
+        averageConfidence: Double = 0.0,
+        distractionActivities: [AIVisionActivityBreakdown] = [],
+        recentVerdicts: [FocusVerdict] = []
+    ) {
+        self.totalAuditedSeconds = totalAuditedSeconds
+        self.focusedSeconds = focusedSeconds
+        self.distractedSeconds = distractedSeconds
+        self.focusRate = focusRate
+        self.distractionCount = distractionCount
+        self.averageConfidence = averageConfidence
+        self.distractionActivities = distractionActivities
+        self.recentVerdicts = recentVerdicts
+    }
+}
+
+struct AIVisionActivityBreakdown: Equatable, Identifiable {
+    var id: String { activity }
+    let activity: String
+    let totalSeconds: Int
+    let count: Int
+}
 
 enum DashboardTimeScope: String, CaseIterable, Identifiable {
     case day
@@ -353,6 +392,14 @@ struct AnalyticsMoodRow: Equatable, Identifiable {
     }
 }
 
+struct DayFocusMetric: Equatable, Identifiable {
+    let id = UUID()
+    let dayName: String
+    let date: Date
+    let focusMinutes: Int
+    let isToday: Bool
+}
+
 @MainActor
 final class AnalyticsViewModel: ObservableObject {
     @Published private(set) var summary = AnalyticsSummary()
@@ -360,6 +407,7 @@ final class AnalyticsViewModel: ObservableObject {
     @Published private(set) var focusRows: [AnalyticsFocusRow] = []
     @Published private(set) var recentSessions: [AnalyticsRecentSessionRow] = []
     @Published private(set) var moodRows: [AnalyticsMoodRow] = []
+    @Published private(set) var aiVisionSummary: AIVisionAnalyticsSummary? = nil
     @Published private(set) var selectedScope: DashboardTimeScope
     @Published private(set) var referenceDate: Date
     @Published private(set) var timeStrip: DashboardTimeStrip
@@ -370,6 +418,7 @@ final class AnalyticsViewModel: ObservableObject {
     private let now: () -> Date
     private let calendar: Calendar
     private var allRecords: [FocusSessionRecord] = []
+    private var cancellables = Set<AnyCancellable>()
 
     init(
         focusSessionRepository: FocusSessionRepository? = nil,
@@ -399,6 +448,13 @@ final class AnalyticsViewModel: ObservableObject {
             now: initialDate,
             calendar: calendar
         )
+
+        AIVisionCoordinator.shared.$auditHistory
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.applyTimeWindow()
+            }
+            .store(in: &cancellables)
 
         load()
     }
@@ -471,11 +527,109 @@ final class AnalyticsViewModel: ObservableObject {
         selectedScope.analyticsRecentTitle
     }
 
+    var todayFocusMinutes: Int {
+        let currentCalendar = calendar
+        let startOfToday = currentCalendar.startOfDay(for: now())
+        let endOfToday = currentCalendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now()
+        let seconds = allRecords
+            .filter { $0.wasCompleted && $0.durationSeconds > 0 && $0.endedAt >= startOfToday && $0.endedAt < endOfToday }
+            .reduce(0) { $0 + $1.durationSeconds }
+        return Int(round(Double(seconds) / 60.0))
+    }
+
+    var todayCompletedSessionsCount: Int {
+        let currentCalendar = calendar
+        let startOfToday = currentCalendar.startOfDay(for: now())
+        let endOfToday = currentCalendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now()
+        return allRecords
+            .filter { $0.wasCompleted && $0.durationSeconds > 0 && $0.endedAt >= startOfToday && $0.endedAt < endOfToday }
+            .count
+    }
+
+    var focusStreakDays: Int {
+        let currentCalendar = calendar
+        let today = currentCalendar.startOfDay(for: now())
+        let completedDays = Set(allRecords.filter { $0.wasCompleted && $0.durationSeconds > 0 }.map { currentCalendar.startOfDay(for: $0.endedAt) })
+
+        var streak = 0
+        var checkDate = today
+        if !completedDays.contains(today) {
+            guard let yesterday = currentCalendar.date(byAdding: .day, value: -1, to: today),
+                  completedDays.contains(yesterday) else {
+                return 0
+            }
+            checkDate = yesterday
+        }
+
+        while completedDays.contains(checkDate) {
+            streak += 1
+            guard let previousDay = currentCalendar.date(byAdding: .day, value: -1, to: checkDate) else {
+                break
+            }
+            checkDate = previousDay
+        }
+        return streak
+    }
+
+    var allCompletedRecords: [FocusSessionRecord] {
+        allRecords.filter { $0.wasCompleted && $0.durationSeconds > 0 }
+    }
+
+    var overallMoodRows: [AnalyticsMoodRow] {
+        let completed = allRecords.filter { $0.wasCompleted && $0.durationSeconds > 0 }
+        let counts = Dictionary(grouping: completed.compactMap(\.mood), by: { $0 })
+            .mapValues(\.count)
+        let totalCount = counts.values.reduce(0, +)
+
+        return SessionReflectionMood.allCases.map { mood in
+            let sessionCount = counts[mood, default: 0]
+            let share = totalCount == 0 ? 0 : Double(sessionCount) / Double(totalCount)
+            return AnalyticsMoodRow(
+                mood: mood,
+                sessionCount: sessionCount,
+                share: share
+            )
+        }
+    }
+
+    func weeklyFocusMinutes(for targetDate: Date = Date()) -> [DayFocusMetric] {
+        let currentCalendar = calendar
+        let targetNow = now()
+        let dayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+        var comp = currentCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: targetDate)
+        comp.weekday = 2
+        let monday = currentCalendar.date(from: comp) ?? targetDate
+
+        var results: [DayFocusMetric] = []
+        for offset in 0..<7 {
+            let dayDate = currentCalendar.date(byAdding: .day, value: offset, to: monday) ?? targetDate
+            let isToday = currentCalendar.isDate(dayDate, inSameDayAs: targetNow)
+            let startOfDay = currentCalendar.startOfDay(for: dayDate)
+            let endOfDay = currentCalendar.date(byAdding: .day, value: 1, to: startOfDay) ?? dayDate
+
+            let totalSeconds = allRecords
+                .filter { $0.wasCompleted && $0.durationSeconds > 0 && $0.endedAt >= startOfDay && $0.endedAt < endOfDay }
+                .reduce(0) { $0 + $1.durationSeconds }
+
+            let minutes = Int(round(Double(totalSeconds) / 60.0))
+            results.append(
+                DayFocusMetric(
+                    dayName: dayNames[offset],
+                    date: dayDate,
+                    focusMinutes: minutes,
+                    isToday: isToday
+                )
+            )
+        }
+        return results
+    }
+
     private func applyTimeWindow() {
         let currentNow = now()
         let window = selectedScope.timeWindow(containing: referenceDate, calendar: calendar)
         let completedRecords = allRecords
-            .filter(\.wasCompleted)
+            .filter { $0.wasCompleted && $0.durationSeconds > 0 }
             .filter { window.contains($0.endedAt) }
             .sorted { lhs, rhs in
                 lhs.endedAt > rhs.endedAt
@@ -503,6 +657,61 @@ final class AnalyticsViewModel: ObservableObject {
                 endedAt: record.endedAt
             )
         }
+        aiVisionSummary = buildAIVisionSummary(window: window)
+    }
+
+    private func buildAIVisionSummary(window: DashboardTimeWindow) -> AIVisionAnalyticsSummary? {
+        let verdicts = AIVisionCoordinator.shared.auditHistory.filter { verdict in
+            window.contains(verdict.timestamp)
+        }
+        guard !verdicts.isEmpty else {
+            return nil
+        }
+
+        var totalAuditedSec: Double = 0
+        var focusedSec: Double = 0
+        var distractedSec: Double = 0
+        var distractionCount = 0
+        var totalConfidence: Double = 0
+        var distractionMap: [String: (seconds: Double, count: Int)] = [:]
+
+        for v in verdicts {
+            let sec = max(1.0, v.durationSeconds ?? 15.0)
+            totalAuditedSec += sec
+            totalConfidence += v.confidence
+            if v.isFocused {
+                focusedSec += sec
+            } else {
+                distractedSec += sec
+                distractionCount += 1
+                let cur = distractionMap[v.currentActivity, default: (0.0, 0)]
+                distractionMap[v.currentActivity] = (cur.seconds + sec, cur.count + 1)
+            }
+        }
+
+        let rate = totalAuditedSec > 0 ? (focusedSec / totalAuditedSec) : 0.0
+        let avgConf = verdicts.isEmpty ? 0.0 : (totalConfidence / Double(verdicts.count))
+
+        let activities = distractionMap.map { (key, val) in
+            AIVisionActivityBreakdown(
+                activity: key,
+                totalSeconds: Int(val.seconds),
+                count: val.count
+            )
+        }.sorted { $0.totalSeconds > $1.totalSeconds }
+
+        let recent = Array(verdicts.suffix(10).reversed())
+
+        return AIVisionAnalyticsSummary(
+            totalAuditedSeconds: Int(totalAuditedSec),
+            focusedSeconds: Int(focusedSec),
+            distractedSeconds: Int(distractedSec),
+            focusRate: rate,
+            distractionCount: distractionCount,
+            averageConfidence: avgConf,
+            distractionActivities: activities,
+            recentVerdicts: recent
+        )
     }
 
     private func intentionBreakdowns(from records: [FocusSessionRecord]) -> [AnalyticsFocusRow] {

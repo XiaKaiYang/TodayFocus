@@ -1,7 +1,7 @@
 import XCTest
 
 final class LocalizationSourceTests: XCTestCase {
-    func testChineseLocalizationResourceCoversPrimaryNavigationAndFocusBattle() throws {
+    func testChineseLocalizationResourceCoversPrimaryNavigationAndHomeGame() throws {
         let stringsURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -11,10 +11,9 @@ final class LocalizationSourceTests: XCTestCase {
         let contents = try String(contentsOf: stringsURL, encoding: .utf8)
 
         XCTAssertTrue(contents.contains("\"app.section.tasks.title\" = \"今日\";"))
-        XCTAssertTrue(contents.contains("\"app.section.pk.title\" = \"专注对战\";"))
-        XCTAssertTrue(contents.contains("\"PK Tables\" = \"专注对战大厅\";"))
-        XCTAssertTrue(contents.contains("\"Create Table\" = \"创建桌子\";"))
-        XCTAssertTrue(contents.contains("\"Join by Code\" = \"输入邀请码\";"))
+        XCTAssertTrue(contents.contains("\"app.section.factory.title\" = \"我的小屋\";"))
+        XCTAssertTrue(contents.contains("\"app.section.factory.sidebar\" = \"小屋\";"))
+        XCTAssertTrue(contents.contains("\"app.section.factory.subtitle\" = \"专注、布置、慢慢住成自己的家。\";"))
         XCTAssertTrue(contents.contains("\"White Noise\" = \"白噪音\";"))
         XCTAssertTrue(contents.contains("\"app.section.account.title\" = \"个人主页\";"))
         XCTAssertTrue(contents.contains("\"Settings\" = \"设置\";"))

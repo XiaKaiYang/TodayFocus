@@ -6,6 +6,7 @@ public enum SessionEvent: Equatable, Sendable {
     case resume
     case finishFocus
     case submitReflection
+    case cancelReflection
     case startBreak(durationSeconds: Int)
     case skipBreak
     case finishBreak

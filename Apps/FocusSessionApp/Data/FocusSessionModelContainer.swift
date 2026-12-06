@@ -19,6 +19,9 @@ enum FocusSessionModelContainer {
 
     @MainActor
     static func makeShared() throws -> ModelContainer {
+        if isRunningTests {
+            return try makeInMemory()
+        }
         do {
             let sharedContainer = try makeSharedCloudBacked()
             try importLegacyStoreIfNeeded(into: sharedContainer)
@@ -27,6 +30,11 @@ enum FocusSessionModelContainer {
             let storeURL = try persistentStoreURL()
             return try makePersistent(at: storeURL)
         }
+    }
+
+    private static var isRunningTests: Bool {
+        NSClassFromString("XCTestCase") != nil ||
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
     static func makeInMemory() throws -> ModelContainer {
@@ -130,10 +138,38 @@ enum FocusSessionModelContainer {
         }
 
         let legacyContainer = try makePersistent(at: legacyStoreURL)
-        _ = try importLegacyContentIfNeeded(
+        let didImport = try importLegacyContentIfNeeded(
             from: legacyContainer,
             to: sharedContainer
         )
+        if !didImport {
+            try recoverMissingEntitiesIfNeeded(
+                from: legacyContainer,
+                to: sharedContainer
+            )
+        }
+    }
+
+    @discardableResult
+    static func recoverMissingEntitiesIfNeeded(
+        from legacyContainer: ModelContainer,
+        to destinationContainer: ModelContainer
+    ) throws -> Bool {
+        let destinationContext = ModelContext(destinationContainer)
+        let legacyContext = ModelContext(legacyContainer)
+        var recoveredAny = false
+
+        let hasDestinationGoals = try containsItems(of: StoredPlanGoal.self, in: destinationContext)
+        let hasLegacyGoals = try containsItems(of: StoredPlanGoal.self, in: legacyContext)
+        if !hasDestinationGoals && hasLegacyGoals {
+            try clonePlanGoals(from: legacyContext, to: destinationContext)
+            recoveredAny = true
+        }
+
+        if recoveredAny {
+            try destinationContext.save()
+        }
+        return recoveredAny
     }
 
     private static func containsContent(in context: ModelContext) throws -> Bool {
@@ -179,10 +215,13 @@ enum FocusSessionModelContainer {
         from sourceContext: ModelContext,
         to destinationContext: ModelContext
     ) throws {
+        let existingIDs = Set(try destinationContext.fetch(FetchDescriptor<StoredPlanGoal>()).map(\.id))
         for goal in try sourceContext.fetch(FetchDescriptor<StoredPlanGoal>()) {
-            destinationContext.insert(
-                StoredPlanGoal(goal: goal.domainModel)
-            )
+            if !existingIDs.contains(goal.id) {
+                destinationContext.insert(
+                    StoredPlanGoal(goal: goal.domainModel)
+                )
+            }
         }
     }
 

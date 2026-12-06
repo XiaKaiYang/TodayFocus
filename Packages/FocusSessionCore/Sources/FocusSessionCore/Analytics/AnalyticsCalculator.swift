@@ -100,7 +100,7 @@ public enum AnalyticsCalculator {
     }
 
     private static func completed(_ records: [FocusSessionRecord]) -> [FocusSessionRecord] {
-        records.filter(\.wasCompleted)
+        records.filter { $0.wasCompleted && $0.durationSeconds > 0 }
     }
 
     private static func dayInterval(for date: Date, calendar: Calendar) -> DateInterval {

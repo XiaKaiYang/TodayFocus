@@ -3,11 +3,11 @@ import XCTest
 final class BlockerSettingsViewSourceTests: XCTestCase {
     func testBlockerDashboardShowsAggregateAppAndWebsiteCounts() throws {
         let source = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/UI/Blocker/BlockerSettingsView.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/UI/Blocker/BlockerSettingsView.swift",
             encoding: .utf8
         )
         let viewModelSource = try String(
-            contentsOfFile: "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/ViewModels/BlockerViewModel.swift",
+            contentsOfFile: "\(TestSourceRoot.path)/Apps/FocusSessionApp/ViewModels/BlockerViewModel.swift",
             encoding: .utf8
         )
 

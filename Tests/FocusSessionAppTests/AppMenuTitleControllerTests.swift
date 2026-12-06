@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import XCTest
 @testable import FocusSession
 
@@ -166,5 +167,106 @@ final class AppMenuTitleControllerTests: XCTestCase {
             contents.contains("handleTimelineTick(at: currentDate)"),
             "The always-on status-item ticker should also drive countdown completion so a session still auto-finishes when the Session screen is not the active page."
         )
+    }
+
+    func testStatusItemMenuContainsQuickTaskInputItem() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        let tasksViewModel = TasksViewModel(repository: repository)
+        let currentSessionViewModel = CurrentSessionViewModel(snapshotStore: nil)
+        let controller = CurrentSessionStatusItemController(
+            currentSessionViewModel: currentSessionViewModel,
+            tasksViewModel: tasksViewModel
+        )
+
+        let statusItemField = Mirror(reflecting: controller).children.first(where: { $0.label == "statusItem" })?.value as? NSStatusItem
+        guard let menu = statusItemField?.menu else {
+            XCTFail("Status item should have a menu attached")
+            return
+        }
+
+        let inputItem = menu.items.first(where: { $0.view is QuickTaskMenuInputView })
+        XCTAssertNotNil(inputItem, "Status item menu should have a QuickTaskMenuInputView item")
+
+        guard let inputView = inputItem?.view as? QuickTaskMenuInputView else {
+            XCTFail("Input item view should be QuickTaskMenuInputView")
+            return
+        }
+
+        inputView.textField.stringValue = "刷高数题"
+        _ = inputView.control(inputView.textField, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+
+        XCTAssertEqual(tasksViewModel.tasks.map(\.title), ["刷高数题"])
+        XCTAssertEqual(inputView.textField.stringValue, "")
+    }
+
+    func testAppMenuTitleControllerSynchronizeInsertsQuickTaskInput() {
+        let menu = NSMenu()
+        let appItem = NSMenuItem()
+        let appSubmenu = NSMenu(title: "TodayFocus")
+        appSubmenu.addItem(withTitle: "About TodayFocus", action: nil, keyEquivalent: "")
+        appItem.submenu = appSubmenu
+        menu.addItem(appItem)
+
+        var committedTask: String?
+        AppMenuTitleController.synchronize(
+            title: "TodayFocus",
+            highlightsActiveTask: false,
+            in: menu,
+            onCommitTask: { task in
+                committedTask = task
+            }
+        )
+
+        let inputItem = appSubmenu.items.first(where: { $0.view is QuickTaskMenuInputView })
+        XCTAssertNotNil(inputItem)
+        guard let inputView = inputItem?.view as? QuickTaskMenuInputView else {
+            XCTFail("Input item should host QuickTaskMenuInputView")
+            return
+        }
+
+        inputView.textField.stringValue = "整理周报"
+        _ = inputView.control(inputView.textField, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(committedTask, "整理周报")
+    }
+
+    func testStatusItemShowsTAndRedDotOnlyWhenTodayTasksAreIncomplete() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        let tasksViewModel = TasksViewModel(repository: repository)
+        let currentSessionViewModel = CurrentSessionViewModel(
+            snapshotStore: nil,
+            tasksRepository: repository
+        )
+        let controller = CurrentSessionStatusItemController(
+            currentSessionViewModel: currentSessionViewModel,
+            tasksViewModel: tasksViewModel
+        )
+
+        let statusItemField = Mirror(reflecting: controller).children.first(where: { $0.label == "statusItem" })?.value as? NSStatusItem
+        guard let button = statusItemField?.button else {
+            XCTFail("Status item should have a button")
+            return
+        }
+
+        XCTAssertEqual(button.title, "T")
+        XCTAssertFalse(controller.hasIncompleteTodayTasks)
+        XCTAssertNil(button.image)
+
+        guard let createdTask = tasksViewModel.quickCreateTask(title: "刷资料分析") else {
+            XCTFail("Expected quickCreateTask to create a Today task")
+            return
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        XCTAssertTrue(controller.hasIncompleteTodayTasks)
+        XCTAssertNotNil(button.image)
+        XCTAssertEqual(button.image?.isTemplate, false)
+
+        tasksViewModel.markTaskCompleted(createdTask)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        XCTAssertFalse(controller.hasIncompleteTodayTasks)
+        XCTAssertNil(button.image)
     }
 }

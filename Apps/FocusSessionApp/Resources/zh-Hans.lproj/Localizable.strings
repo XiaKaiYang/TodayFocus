@@ -1,34 +1,40 @@
+"app.section.home.title" = "主页";
 "app.section.tasks.title" = "今日";
 "app.section.plan.title" = "规划";
 "app.section.currentSession.title" = "当前专注";
 "app.section.whiteNoise.title" = "白噪音";
 "app.section.notes.title" = "笔记";
+"app.section.memories.title" = "备考记忆";
 "app.section.analytics.title" = "数据分析";
-"app.section.pk.title" = "专注对战";
+"app.section.factory.title" = "我的小屋";
 "app.section.blocker.title" = "屏蔽器";
 "app.section.account.title" = "个人主页";
 "app.section.trash.title" = "回收站";
 "app.section.settings.title" = "设置";
 
+"app.section.home.sidebar" = "主页";
 "app.section.tasks.sidebar" = "今日";
 "app.section.plan.sidebar" = "规划";
 "app.section.currentSession.sidebar" = "专注";
+"app.section.memories.sidebar" = "记忆";
 "app.section.whiteNoise.sidebar" = "白噪音";
 "app.section.analytics.sidebar" = "分析";
-"app.section.pk.sidebar" = "对战";
+"app.section.factory.sidebar" = "小屋";
 "app.section.blocker.sidebar" = "屏蔽";
 "app.section.account.sidebar" = "我的";
 "app.section.trash.sidebar" = "回收站";
 
+"app.section.home.subtitle" = "个人概览与任务分析。";
 "app.section.tasks.subtitle" = "整理并安排今天的任务。";
 "app.section.plan.subtitle" = "把目标铺到时间线上。";
 "app.section.currentSession.subtitle" = "运行当前专注周期。";
 "app.section.whiteNoise.subtitle" = "调整声音氛围与提示音。";
 "app.section.notes.subtitle" = "查看过去的专注笔记。";
+"app.section.memories.subtitle" = "长效沉淀薄弱考点与每日复盘战报。";
 "app.section.analytics.subtitle" = "回顾趋势与节奏。";
-"app.section.pk.subtitle" = "进入受监督的专注对战房间。";
+"app.section.factory.subtitle" = "专注、布置、慢慢住成自己的家。";
 "app.section.blocker.subtitle" = "管理分心屏蔽规则。";
-"app.section.account.subtitle" = "查看资料、简介与对战战绩。";
+"app.section.account.subtitle" = "查看资料、简介与专注记录。";
 "app.section.trash.subtitle" = "查看已完成任务。";
 "app.section.settings.subtitle" = "调整行为与集成功能。";
 
@@ -44,19 +50,20 @@
 "Volume" = "音量";
 "Trash" = "回收站";
 "Settings" = "设置";
+"settings.tab.general" = "偏好设置";
+"settings.tab.whiteNoise" = "白噪音";
+"settings.tab.blocker" = "屏蔽器";
 "Blocker" = "屏蔽器";
-"PK Room" = "专注对战";
-"PK Tables" = "专注对战大厅";
 "More" = "更多";
 
 "Loading…" = "加载中…";
-"Loading leaderboard…" = "正在加载排行榜…";
 "Signing in…" = "正在登录…";
 "Error" = "出错了";
 "OK" = "确定";
 "Cancel" = "取消";
 "Done" = "完成";
 "Create" = "创建";
+"Save" = "保存";
 "Delete" = "删除";
 "Edit" = "编辑";
 "Restore" = "恢复";
@@ -68,7 +75,7 @@
 "Unlink" = "取消关联";
 "Select" = "选择";
 "Join" = "加入";
-"Resume" = "返回桌子";
+"Resume" = "继续";
 "None" = "无";
 "Set" = "设置";
 "Daily" = "每天";
@@ -117,7 +124,7 @@
 "Reset All Local Data" = "重置全部本地数据";
 "Reset All Synced Data" = "重置全部同步数据";
 "Supervision" = "监督";
-"AI-powered supervision verifies your presence and focus during PK sessions." = "AI 监督会在专注对战中验证你的在座状态与专注情况。";
+"AI-powered supervision verifies your presence and focus during focus sessions." = "AI 监督会在专注时段中验证你的在座状态与专注情况。";
 "Supervision: Enabled" = "监督：已启用";
 "Supervision: Disabled" = "监督：未启用";
 "Withdraw Supervision" = "撤回监督授权";
@@ -134,6 +141,7 @@
 "Linked" = "已关联";
 "Linked Subtask" = "已关联子任务";
 "Linked Today Tasks" = "已关联的今日任务";
+"Create Today Task" = "创建今日任务";
 "Link Existing Task" = "关联已有任务";
 "Create a new subtask" = "创建新子任务";
 "Add subtask" = "添加子任务";
@@ -158,51 +166,28 @@
 "Control background sound, session sound, session end sound, break sound, and break end sound from one dedicated workspace." = "在一个专用空间里统一调整背景声、开始提示音、结束提示音和休息提示音。";
 "Important: Background sound keeps the app ready to continue playback behavior while you move between sections. Turn it on when you want the selected focus ambience to follow the session lifecycle." = "提示：开启背景声音后，切换页面时也能保持播放状态。如果你希望所选氛围跟随专注流程持续存在，请打开它。";
 
-"Join Room" = "加入房间";
-"Enter the invite code shared by the room host." = "输入房主分享的邀请码。";
-"Create Table" = "创建桌子";
-"Join by Code" = "输入邀请码";
 "Refresh" = "刷新";
 "Loading profile for %@…" = "正在加载 %@ 的资料…";
 "Verified Min" = "已验证分钟";
 "Wins" = "胜场";
 "Penalties" = "违规";
-"Pick a small table, sit down, or join by invite code." = "挑一张小桌子坐下，或者直接输入邀请码加入。";
-"Sign in to create or join a PK room." = "登录后才能创建或加入专注对战房间。";
-"Invite Code" = "邀请码";
-"Ready Table" = "准备开局";
-"Everyone is seated. Start the round from the middle of the table." = "大家都已入座，从桌子中央开始这一轮专注。";
 "Start Session" = "开始专注";
-"Leave" = "离桌";
-"Empty Seat" = "空座位";
-"Open" = "开放";
-"Ready" = "准备完成";
-"Waiting" = "等待中";
 "Present" = "在座";
 "Away" = "离开";
 "Inactive" = "无活动";
-"This table is already running." = "这张桌子已经开局了。";
-"This table is full." = "这张桌子已经满员了。";
-"Table is no longer available." = "这张桌子已经不可用了。";
-"Sign in to create a room." = "请先登录后再创建房间。";
-"Sign in to join a room." = "请先登录后再加入房间。";
-"Room not found for code: %@" = "未找到邀请码为 %@ 的房间。";
 "Signed in as %@" = "当前登录：%@";
 "Code %@" = "邀请码 %@";
 "%d min" = "%d 分钟";
 "%d shown" = "显示 %d 条";
 "%d min · %d sessions" = "%d 分钟 · %d 次";
-"%d min table · %@" = "%d 分钟对战桌 · %@";
 "%@ · %d sessions" = "%@ · %d 次";
 "Today %@" = "今日 %@";
 "%dM" = "%d个月";
 "%d / %d subtasks complete" = "已完成 %d / %d 个子任务";
-"In Match" = "对战中";
 "Waiting" = "等待中";
 "RUNNING" = "进行中";
 
-"TodayFocus uses your camera and screen to verify presence and focus during PK sessions. Data is processed on-device and only violation snapshots are shared with your room." = "TodayFocus 会在专注对战中使用你的摄像头和屏幕来确认是否在座与专注。数据默认在本机处理，只有违规快照会共享给房间。";
-"Sign in to compete in supervised focus rooms." = "登录后即可参加受监督的专注对战房间。";
+"TodayFocus uses your camera and screen to verify presence and focus during focus sessions. Data is processed on-device." = "TodayFocus 会在专注时段中使用你的摄像头和屏幕来确认是否在座与专注。数据默认在本机处理。";
 "Sign Out" = "退出登录";
 "Something went wrong" = "出了点问题";
 "Try Again" = "再试一次";
@@ -219,9 +204,7 @@
 "Select a Today task first." = "请先选择一个“今日”任务。";
 "Turn the dial above 0 first." = "请先把表盘调到 0 以上。";
 "Finish the current session before starting another task." = "请先结束当前专注，再开始新的任务。";
-"Room title is required to start a PK session." = "开始专注对战前需要房间标题。";
 "Unable to start session." = "无法开始专注。";
-"Unable to start PK session." = "无法开始专注对战。";
 "Unable to pause session." = "无法暂停专注。";
 "Unable to resume session." = "无法继续专注。";
 "Unable to abandon session." = "无法放弃当前专注。";
@@ -231,6 +214,7 @@
 "Unable to find the finished session." = "找不到已完成的专注记录。";
 "Choose a session mood before submitting." = "提交前请先选择专注状态。";
 "Unable to submit reflection." = "无法提交复盘。";
+"Unable to cancel reflection." = "无法取消复盘。";
 "Unable to finish session." = "无法结束专注。";
 "Untitled Session" = "未命名专注";
 "Untitled Focus" = "未命名专注";
@@ -246,7 +230,7 @@
 "Open TodayFocus" = "打开 TodayFocus";
 "Pause Session" = "暂停专注";
 "Resume Session" = "继续专注";
-"Finish Session" = "结束专注";
+"Finish Session" = "完成专注";
 
 "Today's Sessions" = "今日专注";
 "This Week" = "本周";
@@ -377,7 +361,9 @@
 "Link Existing Task" = "关联已有任务";
 "Link" = "关联";
 "Unlink" = "取消关联";
+"Contribution" = "贡献值";
 "Contribution %@" = "贡献值 %@";
+"Unable to update contribution value." = "无法更新贡献值。";
 
 "Unable to load notes." = "无法加载笔记。";
 "Unable to delete note." = "无法删除笔记。";
@@ -389,8 +375,6 @@
 "Learn More" = "了解更多";
 "Supervision Privacy" = "监督隐私";
 "Action Required" = "需要操作";
-"Join Room" = "加入房间";
-"Enter the invite code shared by the room host." = "输入房主分享的邀请码。";
 "Done" = "完成";
 "minutes" = "分钟";
 
@@ -427,3 +411,38 @@
 "Pomo End" = "番茄结束";
 "Pulse" = "脉冲";
 "Spiral" = "旋律";
+"settings.header.subtitle.macos" = "配置应用拦截自动化、健康提醒与默认启动页。";
+"settings.header.subtitle.mobile" = "配置健康提醒与默认启动页。";
+"supervision.privacy.description" = "TodayFocus 在专注期间使用摄像头与屏幕验证在位状态与专注度。数据均在设备本地处理。";
+
+"Edit Subtask" = "编辑子任务";
+"Create Subtask" = "创建子任务";
+"Edit Goal" = "编辑目标";
+"Create Goal" = "创建目标";
+"Subtask title" = "子任务名称";
+"Goal title" = "目标名称";
+"Notes (optional)" = "备注（选填）";
+"Unit label (optional)" = "单位（选填）";
+"Current value" = "当前值";
+"Target value" = "目标值";
+"Contribution value" = "贡献值";
+"Current completion %" = "当前完成度 %";
+"Goal Share %" = "目标占比 %";
+"Task title" = "任务名称";
+"Details (optional)" = "备注（选填）";
+"%@ complete" = "已完成 %@";
+"%@ of goal" = "目标占比 %@";
+"%@ · %d linked tasks" = "%@ · 已关联 %d 个任务";
+"Completed task" = "已完成任务";
+"Unlinked task" = "未关联任务";
+"Linked to another subtask" = "已关联至其他子任务";
+"Currently linked to %@" = "当前已关联至 %@";
+"No subtasks" = "暂无子任务";
+"This completed goal has no recorded subtasks." = "该已完成目标未记录子任务。";
+"Create the first subtask to start tracking milestone progress." = "创建第一个子任务，开始跟踪进度。";
+"Hide Subtasks" = "收起子任务";
+"Show Subtasks" = "展开子任务";
+"Add 1 to current value" = "当前值加 1";
+"Edit subtask and manage linked tasks" = "编辑子任务并管理关联任务";
+"Add Today task, press Enter" = "添加今日任务，按 Enter 确认";
+

@@ -54,7 +54,8 @@ final class MobileAppSessionServices: ObservableObject {
         self.tasksViewModel = tasksViewModel
 
         whiteNoiseViewModel = WhiteNoiseViewModel(
-            preferencesStore: preferencesStore
+            preferencesStore: preferencesStore,
+            soundCenter: soundCenter
         )
 
         accountViewModel = AccountViewModel()

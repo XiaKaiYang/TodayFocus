@@ -10,6 +10,7 @@ struct SoundPlaybackRequest: Equatable {
     }
 }
 
+@MainActor
 protocol SoundEffectPlaying: AnyObject {
     func play(_ request: SoundPlaybackRequest)
 }

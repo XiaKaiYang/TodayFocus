@@ -55,7 +55,7 @@ struct FocusAmbientStarfieldView: View {
                     context.fill(
                         Path(ellipseIn: rect),
                         with: .color(
-                            Color(red: 0.53, green: 0.46, blue: 0.42)
+                            AppSessionPalette.starDust
                                 .opacity(twinkle * star.brightness * 0.20)
                         )
                     )

@@ -638,6 +638,17 @@ final class TasksViewModelTests: XCTestCase {
             makeDate(year: 2026, month: 3, day: 12, hour: 6, minute: 0, calendar: calendar)
         )
         XCTAssertEqual(viewModel.prioritySections.flatMap(\.tasks), [])
+
+        viewModel.restoreTask(task)
+
+        let restoredTasks = try repository.fetchAll()
+        XCTAssertEqual(restoredTasks.count, 1)
+        let restoredOriginal = try XCTUnwrap(restoredTasks.first)
+        XCTAssertEqual(restoredOriginal.id, task.id)
+        XCTAssertEqual(restoredOriginal.isCompleted, false)
+        XCTAssertEqual(restoredOriginal.completedAt, nil)
+        XCTAssertEqual(viewModel.todayCompletedTasks, [])
+        XCTAssertEqual(viewModel.prioritySections.flatMap(\.tasks).map(\.id), [task.id])
     }
 
     func testCompletingWeeklyRepeatingTaskCreatesSuccessorOnSelectedWeekdayMorning() throws {
@@ -1305,6 +1316,71 @@ final class TasksViewModelTests: XCTestCase {
 
         XCTAssertTrue(viewModel.saveTask())
         XCTAssertEqual(viewModel.prioritySections.first?.tasks.map(\.title), ["New high", "Existing high"])
+    }
+
+    func testQuickCreateTaskAppendsTaskAndTriggersCallback() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        var callbackCalled = false
+        let viewModel = TasksViewModel(
+            repository: repository,
+            onTasksChanged: {
+                callbackCalled = true
+            }
+        )
+
+        let task = viewModel.quickCreateTask(title: "复习考点")
+        XCTAssertNotNil(task)
+        XCTAssertEqual(task?.title, "复习考点")
+        XCTAssertEqual(task?.priority, TaskPriority.none)
+        XCTAssertEqual(viewModel.tasks.map(\.title), ["复习考点"])
+        XCTAssertTrue(callbackCalled)
+    }
+
+    func testQuickCreateTaskRejectsEmptyTitle() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        let viewModel = TasksViewModel(repository: repository)
+
+        let task = viewModel.quickCreateTask(title: "   ")
+        XCTAssertNil(task)
+        XCTAssertTrue(viewModel.tasks.isEmpty)
+    }
+
+    func testCreateTaskWithCountUpModePersistsFlag() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        let viewModel = TasksViewModel(repository: repository)
+        viewModel.presentCreateSheet()
+        viewModel.newTaskTitle = "Stopwatch task"
+        viewModel.newIsCountUp = true
+        viewModel.newTaskPriority = .high
+        viewModel.newTaskRepeatRule = .daily
+
+        XCTAssertTrue(viewModel.saveTask())
+        XCTAssertEqual(viewModel.tasks.count, 1)
+        let savedTask = viewModel.tasks.first
+        XCTAssertEqual(savedTask?.title, "Stopwatch task")
+        XCTAssertEqual(savedTask?.isCountUp, true)
+        XCTAssertEqual(savedTask?.priority, .high)
+        XCTAssertEqual(savedTask?.repeatRule, .daily)
+    }
+
+    func testEditTaskLoadsAndUpdatesCountUpFlag() throws {
+        let container = try FocusSessionModelContainer.makeInMemory()
+        let repository = TasksRepository(modelContext: ModelContext(container))
+        let task = FocusTask(title: "Initial task", estimatedMinutes: 30, isCountUp: false)
+        try repository.save(task)
+
+        let viewModel = TasksViewModel(repository: repository)
+        viewModel.presentEditSheet(for: task)
+        XCTAssertEqual(viewModel.newIsCountUp, false)
+
+        viewModel.newIsCountUp = true
+        XCTAssertTrue(viewModel.saveTask())
+
+        let updatedTask = try repository.task(id: task.id)
+        XCTAssertEqual(updatedTask?.isCountUp, true)
     }
 
     private func makeDate(

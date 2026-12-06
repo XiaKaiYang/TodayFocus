@@ -14,13 +14,14 @@ enum AppPlatform: Equatable {
 }
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
+    case home
     case tasks
     case plan
     case currentSession
     case whiteNoise
     case notes
+    case memories
     case analytics
-    case pk
     case blocker
     case account
     case settings
@@ -29,13 +30,14 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
     static var allCases: [AppSection] {
         [
+            .home,
             .tasks,
             .plan,
             .currentSession,
             .whiteNoise,
             .notes,
+            .memories,
             .analytics,
-            .pk,
             .blocker,
             .account,
             .settings
@@ -43,16 +45,11 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
     }
 
     func isAvailable(on platform: AppPlatform) -> Bool {
-        switch self {
-        case .pk:
-            return platform == .macOS
-        default:
-            switch platform {
-            case .macOS:
-                return true
-            case .iOS:
-                return self != .blocker
-            }
+        switch platform {
+        case .macOS:
+            return true
+        case .iOS:
+            return self != .blocker
         }
     }
 
@@ -75,9 +72,9 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
     static func launchDestinationSections(on platform: AppPlatform) -> [AppSection] {
         availableSections(on: platform).filter {
             switch $0 {
-            case .account, .settings:
+            case .account, .settings, .analytics:
                 false
-            case .tasks, .plan, .currentSession, .whiteNoise, .notes, .analytics, .pk, .blocker:
+            case .home, .tasks, .plan, .currentSession, .whiteNoise, .notes, .memories, .blocker:
                 true
             }
         }
@@ -85,6 +82,8 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
+        case .home:
+            AppText.tr("app.section.home.title")
         case .tasks:
             AppText.tr("app.section.tasks.title")
         case .plan:
@@ -95,10 +94,10 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
             AppText.tr("app.section.whiteNoise.title")
         case .notes:
             AppText.tr("app.section.notes.title")
+        case .memories:
+            AppText.tr("app.section.memories.title")
         case .analytics:
             AppText.tr("app.section.analytics.title")
-        case .pk:
-            AppText.tr("app.section.pk.title")
         case .blocker:
             AppText.tr("app.section.blocker.title")
         case .account:
@@ -110,6 +109,8 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
     var sidebarTitle: String {
         switch self {
+        case .home:
+            AppText.tr("app.section.home.sidebar")
         case .tasks:
             AppText.tr("app.section.tasks.sidebar")
         case .plan:
@@ -118,8 +119,8 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
             AppText.tr("app.section.currentSession.sidebar")
         case .whiteNoise:
             AppText.tr("app.section.whiteNoise.sidebar")
-        case .pk:
-            AppText.tr("app.section.pk.sidebar")
+        case .memories:
+            AppText.tr("app.section.memories.sidebar")
         case .analytics:
             AppText.tr("app.section.analytics.sidebar")
         case .blocker:
@@ -133,6 +134,8 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .home:
+            AppText.tr("app.section.home.subtitle")
         case .tasks:
             AppText.tr("app.section.tasks.subtitle")
         case .plan:
@@ -143,10 +146,10 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
             AppText.tr("app.section.whiteNoise.subtitle")
         case .notes:
             AppText.tr("app.section.notes.subtitle")
+        case .memories:
+            AppText.tr("app.section.memories.subtitle")
         case .analytics:
             AppText.tr("app.section.analytics.subtitle")
-        case .pk:
-            AppText.tr("app.section.pk.subtitle")
         case .blocker:
             AppText.tr("app.section.blocker.subtitle")
         case .account:
@@ -158,6 +161,8 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 
     var symbolName: String {
         switch self {
+        case .home:
+            "house.fill"
         case .tasks:
             "checklist"
         case .plan:
@@ -168,10 +173,10 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
             "speaker.wave.3"
         case .notes:
             "note.text"
+        case .memories:
+            "brain.head.profile"
         case .analytics:
             "chart.bar.xaxis"
-        case .pk:
-            "person.2.fill"
         case .blocker:
             "hand.raised"
         case .account:

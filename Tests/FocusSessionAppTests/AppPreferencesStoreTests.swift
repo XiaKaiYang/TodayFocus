@@ -15,15 +15,19 @@ final class AppPreferencesStoreTests: XCTestCase {
         XCTAssertEqual(store.preferences.planGoalLaunchExpansion, .collapsed)
         XCTAssertTrue(store.preferences.autoEnableBlockerDuringFocus)
         XCTAssertEqual(store.preferences.recentSessionsLimit, 8)
-        XCTAssertFalse(store.preferences.backgroundSoundEnabled)
+        XCTAssertTrue(store.preferences.backgroundSoundEnabled)
         XCTAssertEqual(store.preferences.sessionSoundName, "Clock Ticking.wav")
-        XCTAssertEqual(store.preferences.sessionSoundVolume, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(store.preferences.sessionSoundVolume, 0.5, accuracy: 0.0001)
         XCTAssertEqual(store.preferences.sessionEndSoundName, "eventually.wav")
         XCTAssertEqual(store.preferences.sessionEndSoundVolume, 0.65, accuracy: 0.0001)
         XCTAssertEqual(store.preferences.breakSoundName, "Ocean Waves.mp3")
-        XCTAssertEqual(store.preferences.breakSoundVolume, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(store.preferences.breakSoundVolume, 0.5, accuracy: 0.0001)
         XCTAssertEqual(store.preferences.breakEndSoundName, "Gong.mp3")
         XCTAssertEqual(store.preferences.breakEndSoundVolume, 0.65, accuracy: 0.0001)
+        XCTAssertTrue(store.preferences.kegelReminderEnabled)
+        XCTAssertEqual(store.preferences.kegelReminderIntervalMinutes, 60)
+        XCTAssertTrue(store.preferences.waterReminderEnabled)
+        XCTAssertEqual(store.preferences.waterReminderIntervalMinutes, 30)
     }
 
     func testUpdatesPersistAcrossStoreInstances() {
@@ -46,6 +50,10 @@ final class AppPreferencesStoreTests: XCTestCase {
         store.updateBreakSoundVolume(0.33)
         store.updateBreakEndSoundName("default.wav")
         store.updateBreakEndSoundVolume(0.44)
+        store.setKegelReminderEnabled(false)
+        store.updateKegelReminderIntervalMinutes(45)
+        store.setWaterReminderEnabled(false)
+        store.updateWaterReminderIntervalMinutes(20)
 
         let reloadedStore = AppPreferencesStore(userDefaults: defaults)
 
@@ -63,5 +71,9 @@ final class AppPreferencesStoreTests: XCTestCase {
         XCTAssertEqual(reloadedStore.preferences.breakSoundVolume, 0.33, accuracy: 0.0001)
         XCTAssertEqual(reloadedStore.preferences.breakEndSoundName, "default.wav")
         XCTAssertEqual(reloadedStore.preferences.breakEndSoundVolume, 0.44, accuracy: 0.0001)
+        XCTAssertFalse(reloadedStore.preferences.kegelReminderEnabled)
+        XCTAssertEqual(reloadedStore.preferences.kegelReminderIntervalMinutes, 45)
+        XCTAssertFalse(reloadedStore.preferences.waterReminderEnabled)
+        XCTAssertEqual(reloadedStore.preferences.waterReminderIntervalMinutes, 20)
     }
 }

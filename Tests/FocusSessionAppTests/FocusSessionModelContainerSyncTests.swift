@@ -98,4 +98,47 @@ final class FocusSessionModelContainerSyncTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: preparedDirectory.path, isDirectory: &isDirectory))
         XCTAssertTrue(isDirectory.boolValue)
     }
+
+    func testRecoverMissingEntitiesImportsGoalsWhenDestinationHasTasksButNoGoals() throws {
+        let legacyContainer = try FocusSessionModelContainer.makeInMemory()
+        let destinationContainer = try FocusSessionModelContainer.makeInMemory()
+        let legacyContext = ModelContext(legacyContainer)
+        let destinationContext = ModelContext(destinationContainer)
+
+        try PlanGoalsRepository(modelContext: legacyContext).save(
+            PlanGoal(
+                title: "Legacy Goal",
+                startAt: Date(timeIntervalSince1970: 100),
+                endAt: Date(timeIntervalSince1970: 200)
+            )
+        )
+        try TasksRepository(modelContext: destinationContext).save(
+            FocusTask(title: "Existing Task", estimatedMinutes: 25)
+        )
+
+        // importLegacyContentIfNeeded will return false because destination has tasks
+        XCTAssertFalse(
+            try FocusSessionModelContainer.importLegacyContentIfNeeded(
+                from: legacyContainer,
+                to: destinationContainer
+            )
+        )
+
+        // recoverMissingEntitiesIfNeeded recovers missing goals
+        XCTAssertTrue(
+            try FocusSessionModelContainer.recoverMissingEntitiesIfNeeded(
+                from: legacyContainer,
+                to: destinationContainer
+            )
+        )
+
+        XCTAssertEqual(
+            try PlanGoalsRepository(modelContext: destinationContext).fetchAll().map(\.title),
+            ["Legacy Goal"]
+        )
+        XCTAssertEqual(
+            try TasksRepository(modelContext: destinationContext).fetchAll().map(\.title),
+            ["Existing Task"]
+        )
+    }
 }

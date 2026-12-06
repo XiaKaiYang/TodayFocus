@@ -57,6 +57,11 @@ public enum SessionReducer {
             state.snapshot = nil
             return SessionTransition(effects: [.refreshMenubar, .persistSnapshot])
 
+        case (.reflecting, .cancelReflection):
+            state.phase = .idle
+            state.snapshot = nil
+            return SessionTransition(effects: [.refreshMenubar, .persistSnapshot])
+
         case (.focusing, .abandon), (.focusPaused, .abandon), (.breakRunning, .abandon), (.breakPaused, .abandon):
             state.phase = .abandoned
             state.snapshot = nil

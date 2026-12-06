@@ -88,7 +88,7 @@ final class BlockerViewModel: ObservableObject {
 
     private let rulesRepository: BlockingRuleRepository
     private let eventRepository: DistractionEventRepository
-    private let coordinator: BlockerCoordinator
+    let coordinator: BlockerCoordinator
     private var isSessionManagingBlocking = false
 
     init(
@@ -249,9 +249,9 @@ final class BlockerViewModel: ObservableObject {
     ) {
         let isFocusActive: Bool
         switch phase {
-        case .focusing, .focusPaused:
+        case .focusing:
             isFocusActive = true
-        case .idle, .breakRunning, .breakPaused, .reflecting, .completed, .abandoned:
+        case .focusPaused, .idle, .breakRunning, .breakPaused, .reflecting, .completed, .abandoned:
             isFocusActive = false
         }
 

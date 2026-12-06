@@ -18,10 +18,15 @@ struct PlanDashboardView: View {
     @State private var dragStartFrames: [UUID: CGRect] = [:]
     @State private var subtaskCardFrames: [UUID: CGRect] = [:]
     @State private var subtaskDragStartFrames: [UUID: CGRect] = [:]
+    @State private var isMilestonesPopoverPresented = false
+    @State private var newMilestoneTitle = ""
+    @State private var newMilestoneDate = Date()
+    @State private var goalRowCenters: [String: CGFloat] = [:]
+    private let leftColumnWidth: CGFloat = 110
     private let goalListCoordinateSpace = "plan-goal-list"
 
     init(
-        viewModel: PlanViewModel = PlanViewModel(),
+        viewModel: PlanViewModel = PlanViewModel(defaultMonthSpan: 12),
         tasksViewModel: TasksViewModel = TasksViewModel(),
         preferencesStore: AppPreferencesStore = AppPreferencesStore()
     ) {
@@ -35,7 +40,7 @@ struct PlanDashboardView: View {
             AppCanvasBackground()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 24) {
                     headerRow
                     timelineSection
                     goalsSection
@@ -44,7 +49,6 @@ struct PlanDashboardView: View {
                 .padding(.top, 28)
                 .padding(.bottom, 36)
             }
-            .scrollDisabled(draggedGoalID != nil)
             .scrollDisabled(draggedGoalID != nil || draggedSubtaskID != nil)
             .coordinateSpace(name: goalListCoordinateSpace)
             .onPreferenceChange(GoalRowFramePreferenceKey.self) { updatedFrames in
@@ -103,7 +107,7 @@ struct PlanDashboardView: View {
     }
 
     private var headerRow: some View {
-        HStack(alignment: .center, spacing: 18) {
+        HStack(alignment: .center, spacing: 16) {
             Text("Plan")
                 .font(.system(size: 34, weight: .bold, design: .rounded))
                 .foregroundStyle(AppSurfaceTheme.primaryText)
@@ -118,7 +122,7 @@ struct PlanDashboardView: View {
     }
 
     private var timelineSection: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 timelineHeaderPrimaryRow
                 timelineHeaderCompactRow
@@ -133,7 +137,7 @@ struct PlanDashboardView: View {
     }
 
     private var timelineHeaderPrimaryRow: some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
             timelineHeaderTitle
 
             Spacer(minLength: 20)
@@ -150,10 +154,14 @@ struct PlanDashboardView: View {
     }
 
     private var timelineHeaderTitle: some View {
-        Text("Timeline")
-            .font(.system(size: 22, weight: .bold, design: .rounded))
-            .foregroundStyle(AppSurfaceTheme.primaryText)
-            .fixedSize(horizontal: true, vertical: false)
+        HStack(alignment: .center, spacing: 8) {
+            Text("Timeline")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(AppSurfaceTheme.primaryText)
+                .fixedSize(horizontal: true, vertical: false)
+
+            milestoneHeaderButton
+        }
     }
 
     private var timelineHeaderControls: some View {
@@ -179,6 +187,8 @@ struct PlanDashboardView: View {
             }
             .buttonStyle(AppGlassButtonStyle())
 
+            timelineViewModePicker
+
             Button("Today") {
                 viewModel.jumpToToday()
             }
@@ -186,9 +196,46 @@ struct PlanDashboardView: View {
         }
     }
 
+    private var timelineViewModePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(PlanTimelineViewMode.allCases) { mode in
+                let isSelected = viewModel.timelineViewMode == mode
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.setTimelineViewMode(mode)
+                    }
+                } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: 13, weight: isSelected ? .bold : .medium, design: .rounded))
+                        .foregroundStyle(isSelected ? AppSurfaceTheme.primaryText : AppSurfaceTheme.secondaryText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(isSelected ? Color.white.opacity(0.86) : Color.clear)
+                                .shadow(
+                                    color: isSelected ? Color.black.opacity(0.08) : Color.clear,
+                                    radius: 2,
+                                    y: 1
+                                )
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("切换至\(mode.rawValue)视图")
+            }
+        }
+        .padding(3)
+        .background(
+            AppGlassRoundedSurface(
+                cornerRadius: 16,
+                tint: AppSurfacePalette.warmTint
+            )
+        )
+    }
+
     #if os(iOS)
     private var timelineScaleControl: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             ForEach([1, 3, 6, 12], id: \.self) { monthSpan in
                 let isSelected = viewModel.visibleMonthSpanForPresentation == monthSpan
 
@@ -209,7 +256,7 @@ struct PlanDashboardView: View {
                                 if isSelected {
                                     AppGlassRoundedSurface(
                                         cornerRadius: 16,
-                                        tint: Color(red: 0.90, green: 0.33, blue: 0.35)
+                                        tint: AppControlPalette.segmentSelected
                                     )
                                 } else {
                                     AppCardSurface(style: .soft, cornerRadius: 16)
@@ -227,73 +274,121 @@ struct PlanDashboardView: View {
 
     private var chartCard: some View {
         GeometryReader { geometry in
-            let chartViewportWidth = max(geometry.size.width - 32, 1)
+            let chartViewportWidth = max(geometry.size.width - leftColumnWidth - 32, 1)
 
-            TimelineHorizontalScrollContainer {
-                Chart {
-                    goalBars
-                    todayRule
-                }
-                .chartOverlay { proxy in
-                    GeometryReader { plotGeometry in
-                        chartInteractionOverlay(proxy: proxy, geometry: plotGeometry)
+            HStack(alignment: .top, spacing: 0) {
+                timelineTaskColumn
+                    .frame(width: leftColumnWidth, height: chartCardHeight, alignment: .topLeading)
+
+                Rectangle()
+                    .fill(AppSurfaceTheme.outline.opacity(0.35))
+                    .frame(width: 1, height: chartCardHeight)
+
+                TimelineHorizontalScrollContainer {
+                    let contentW = chartContentWidth(forVisibleWidth: chartViewportWidth)
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        milestoneTimelineRuler(width: contentW)
+
+                        Chart {
+                            goalBars
+                            todayRule
+                            milestoneRules
+                        }
+                        .chartOverlay { proxy in
+                            GeometryReader { plotGeometry in
+                                chartInteractionOverlay(proxy: proxy, geometry: plotGeometry)
+                            }
+                        }
+                        .onPreferenceChange(GoalRowCentersPreferenceKey.self) { centers in
+                            DispatchQueue.main.async {
+                                viewModel.updateTimelineGoalRowCenters(centers)
+                            }
+                        }
+                        .chartPlotStyle { plotContent in
+                            plotContent
+                                .padding(.top, 24)
+                                .padding(.bottom, 14)
+                        }
+                        .chartXAxis { chartXAxis }
+                        .chartYAxis(.hidden)
+                        .chartYScale(domain: viewModel.timelineGoals.map(\.timelineRowID))
+                        .chartYScale(range: .plotDimension(startPadding: 20, endPadding: 64))
+                        .chartXScale(domain: viewModel.visibleWindow.start ... viewModel.visibleWindow.end)
+                        .frame(
+                            width: contentW,
+                            height: chartHeight
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.top, PlanTimelinePresentation.timelineCardTopPadding)
+                        .padding(.bottom, PlanTimelinePresentation.timelineCardBottomPadding)
                     }
                 }
-                .chartPlotStyle { plotContent in
-                    plotContent
-                        .padding(.top, 24)
-                        .padding(.bottom, 14)
-                }
-                .chartXAxis { chartXAxis }
-                .chartYAxis(.hidden)
-                .chartYScale(domain: viewModel.timelineGoals.map(\.timelineRowID))
-                .chartYScale(range: .plotDimension(startPadding: 20, endPadding: 64))
-                .chartXScale(domain: viewModel.visibleWindow.start ... viewModel.visibleWindow.end)
-                .frame(
-                    width: chartContentWidth(forVisibleWidth: chartViewportWidth),
-                    height: chartHeight
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, PlanTimelinePresentation.timelineCardTopPadding)
-                .padding(.bottom, PlanTimelinePresentation.timelineCardBottomPadding)
             }
         }
         .frame(height: chartCardHeight)
-        .background(AppCardSurface(style: .standard, cornerRadius: 24))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(AppCardSurface(style: .standard, cornerRadius: 22))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var timelineTaskColumn: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(viewModel.timelineGoals.enumerated()), id: \.element.id) { index, goal in
+                let rowCenterY = viewModel.timelineGoalRowCenters[goal.timelineRowID] ?? defaultRowCenter(forIndex: index)
+
+                Text(goal.title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppSurfaceTheme.primaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 18)
+                    .position(x: leftColumnWidth / 2, y: rowCenterY)
+            }
+        }
+        .frame(width: leftColumnWidth)
+    }
+
+    private func defaultRowCenter(forIndex index: Int) -> CGFloat {
+        let count = max(viewModel.timelineGoals.count, 1)
+        let topBase = rulerHeight + 12 + PlanTimelinePresentation.timelineCardTopPadding + 24 + 20
+        let availableH = max(chartHeight - 38 - 84, 40)
+        let step = availableH / CGFloat(count)
+        return topBase + (CGFloat(index) + 0.5) * step
     }
 
     @AxisContentBuilder
     private var chartXAxis: some AxisContent {
         if chartAxisDetailLevel == .monthsAndWeeks || chartAxisDetailLevel == .monthsWeeksAndDays {
-            AxisMarks(values: .stride(by: .weekOfYear)) { _ in
+            AxisMarks(position: .top, values: .stride(by: .weekOfYear)) { _ in
                 AxisGridLine(
                     stroke: StrokeStyle(lineWidth: 0.8, dash: [4, 4])
                 )
-                .foregroundStyle(Color(red: 0.76, green: 0.76, blue: 0.76).opacity(0.34))
+                .foregroundStyle(AppPlanPalette.gridLine.opacity(0.34))
             }
         }
 
         if chartAxisDetailLevel == .monthsWeeksAndDays {
-            AxisMarks(values: .stride(by: .day, count: 3)) { _ in
+            AxisMarks(position: .top, values: .stride(by: .day, count: 3)) { _ in
                 AxisGridLine(
                     stroke: StrokeStyle(lineWidth: 0.6, dash: [2, 5])
                 )
-                .foregroundStyle(Color(red: 0.76, green: 0.76, blue: 0.76).opacity(0.22))
+                .foregroundStyle(AppPlanPalette.gridLine.opacity(0.22))
             }
         }
 
-        AxisMarks(values: .stride(by: .month)) { value in
+        AxisMarks(position: .top, values: .stride(by: .month)) { value in
             AxisGridLine(
                 stroke: StrokeStyle(lineWidth: 1)
             )
-            .foregroundStyle(Color(red: 0.76, green: 0.76, blue: 0.76).opacity(0.78))
+            .foregroundStyle(AppPlanPalette.gridLine.opacity(0.78))
             AxisTick()
             AxisValueLabel {
                 if let date = value.as(Date.self) {
                     Text(PlanTimelinePresentation.monthAxisLabel(for: date))
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(AppSurfaceTheme.secondaryText)
+                        .foregroundStyle(Color.clear)
+                        .frame(height: 0)
                         .padding(.top, PlanTimelinePresentation.monthAxisLabelTopPadding)
                 }
             }
@@ -312,7 +407,7 @@ struct PlanDashboardView: View {
                 xEnd: .value("End", goal.endAt),
                 y: .value("Goal", goal.timelineRowID)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(Capsule())
             .foregroundStyle(statusColor(for: goal.status).opacity(0.18))
             .annotation(
                 position: annotationPosition(for: placement),
@@ -328,7 +423,7 @@ struct PlanDashboardView: View {
                     xEnd: .value("End", fillEnd),
                     y: .value("Goal", goal.timelineRowID)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(Capsule())
                 .foregroundStyle(statusColor(for: goal.status).opacity(0.52))
             }
 
@@ -336,24 +431,681 @@ struct PlanDashboardView: View {
         }
     }
 
+    private func timelineRuleAlignment(for date: Date) -> Alignment {
+        let start = viewModel.visibleWindow.start.timeIntervalSinceReferenceDate
+        let end = viewModel.visibleWindow.end.timeIntervalSinceReferenceDate
+        let current = date.timeIntervalSinceReferenceDate
+        guard end > start else { return .center }
+        let progress = (current - start) / (end - start)
+        if progress > 0.88 {
+            return .trailing
+        } else if progress < 0.12 {
+            return .leading
+        } else {
+            return .center
+        }
+    }
+
+    @ChartContentBuilder
     private var todayRule: some ChartContent {
-        RuleMark(x: .value("Today", viewModel.referenceDate))
-            .foregroundStyle(Color(red: 0.90, green: 0.73, blue: 0.18))
-            .lineStyle(StrokeStyle(lineWidth: 2.5))
-            .annotation(position: .top, alignment: .leading) {
-                Text(PlanViewModel.todayMarkerTitle(referenceDate: viewModel.referenceDate))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(AppSurfaceTheme.primaryText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(AppGlassCapsuleSurface(tint: Color(red: 0.86, green: 0.63, blue: 0.28)))
+        if viewModel.referenceDate >= viewModel.visibleWindow.start && viewModel.referenceDate <= viewModel.visibleWindow.end {
+            RuleMark(x: .value("Today", viewModel.referenceDate))
+                .foregroundStyle(AppPlanPalette.today)
+                .lineStyle(StrokeStyle(lineWidth: 2.5))
+        }
+    }
+
+    // MARK: - Milestone Anti-Collision Lane Allocation
+
+    private var milestoneLanes: [UUID: Int] {
+        let visible = viewModel.milestones.filter {
+            $0.isEnabled &&
+            $0.date >= viewModel.visibleWindow.start &&
+            $0.date <= viewModel.visibleWindow.end
+        }.sorted { $0.date < $1.date }
+        guard !visible.isEmpty else { return [:] }
+
+        let windowStart = viewModel.visibleWindow.start
+        let windowEnd = viewModel.visibleWindow.end
+        let windowDuration = max(86400.0 * 30.0, windowEnd.timeIntervalSince(windowStart))
+        let estimatedWidth: CGFloat = 800.0
+        let minCollisionSeconds = Double(165.0 / estimatedWidth) * windowDuration
+
+        var lanes: [UUID: Int] = [:]
+        var laneLastDates: [Date] = []
+        let today = viewModel.referenceDate
+        let isTodayVisible = today >= windowStart && today <= windowEnd
+
+        for milestone in visible {
+            var assignedLane: Int? = nil
+
+            for laneIdx in 0..<laneLastDates.count {
+                let lastDate = laneLastDates[laneIdx]
+                guard milestone.date.timeIntervalSince(lastDate) >= minCollisionSeconds else {
+                    continue
+                }
+                if laneIdx == 0 && isTodayVisible && abs(milestone.date.timeIntervalSince(today)) < minCollisionSeconds {
+                    continue
+                }
+                assignedLane = laneIdx
+                laneLastDates[laneIdx] = milestone.date
+                break
             }
+
+            if let lane = assignedLane {
+                lanes[milestone.id] = lane
+            } else {
+                if laneLastDates.isEmpty && isTodayVisible && abs(milestone.date.timeIntervalSince(today)) < minCollisionSeconds {
+                    laneLastDates.append(today)
+                    lanes[milestone.id] = 1
+                    laneLastDates.append(milestone.date)
+                } else {
+                    let newLane = laneLastDates.count
+                    lanes[milestone.id] = newLane
+                    laneLastDates.append(milestone.date)
+                }
+            }
+        }
+
+        return lanes
+    }
+
+    private var maxMilestoneLane: Int {
+        let visibleMilestones = viewModel.milestones.filter { milestone in
+            milestone.isEnabled &&
+            milestone.date >= viewModel.visibleWindow.start &&
+            milestone.date <= viewModel.visibleWindow.end
+        }
+        let lanes = milestoneLanes
+        return visibleMilestones.compactMap { lanes[$0.id] }.max() ?? 0
+    }
+
+    @ChartContentBuilder
+    private var milestoneRules: some ChartContent {
+        let visibleMilestones = viewModel.milestones.filter { milestone in
+            milestone.isEnabled &&
+            milestone.date >= viewModel.visibleWindow.start &&
+            milestone.date <= viewModel.visibleWindow.end
+        }
+        ForEach(visibleMilestones) { milestone in
+            RuleMark(x: .value("Milestone", milestone.date))
+                .foregroundStyle(AppPlanPalette.milestone)
+                .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [5, 4]))
+        }
+    }
+
+    // MARK: - Milestone Timeline Ruler Above Gantt Chart
+
+    private var rulerHeight: CGFloat {
+        let hasMilestones = viewModel.milestones.contains {
+            $0.isEnabled && $0.date >= viewModel.visibleWindow.start && $0.date <= viewModel.visibleWindow.end
+        }
+        return hasMilestones ? 74 : 38
+    }
+
+    @ViewBuilder
+    private func milestoneTimelineRuler(width: CGFloat) -> some View {
+        let visibleMilestones = viewModel.milestones.filter {
+            $0.isEnabled &&
+            $0.date >= viewModel.visibleWindow.start &&
+            $0.date <= viewModel.visibleWindow.end
+        }.sorted { $0.date < $1.date }
+
+        let hasMilestones = !visibleMilestones.isEmpty
+        let axisY: CGFloat = hasMilestones ? 52 : 18
+        let notchY: CGFloat = 32
+        let cardCenters = calculateMilestoneCardCenters(
+            milestones: visibleMilestones,
+            plotLeading: 0,
+            plotWidth: width
+        )
+
+        ZStack(alignment: .topLeading) {
+            // 1. Connector lines from notch tip to glowing dots
+            if hasMilestones {
+                ForEach(visibleMilestones) { milestone in
+                    if let cardCenterX = cardCenters[milestone.id] {
+                        let dotX = timelineXPosition(
+                            for: milestone.date,
+                            plotLeading: 0,
+                            plotWidth: width
+                        )
+                        milestoneConnectorPath(
+                            from: cardCenterX,
+                            notchY: notchY,
+                            to: dotX,
+                            dotY: axisY
+                        )
+                        .stroke(
+                            AppPlanPalette.milestoneDeep.opacity(0.70),
+                            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                }
+            }
+
+            // 2. Horizontal timeline axis line
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: axisY))
+                p.addLine(to: CGPoint(x: width, y: axisY))
+            }
+            .stroke(
+                AppPlanPalette.gridLine.opacity(0.78),
+                lineWidth: 1.2
+            )
+
+            // 3. Month / day tick dots & labels
+            if viewModel.isMonthView {
+                ForEach(visibleDaysInMonth, id: \.self) { dayDate in
+                    let dayX = timelineXPosition(
+                        for: dayDate,
+                        plotLeading: 0,
+                        plotWidth: width
+                    )
+
+                    Circle()
+                        .fill(AppPlanPalette.gridLine)
+                        .frame(width: 4, height: 4)
+                        .position(x: dayX, y: axisY)
+
+                    let dayNum = Calendar.autoupdatingCurrent.component(.day, from: dayDate)
+                    Text("\(dayNum)日")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.secondaryText)
+                        .position(x: dayX, y: axisY + 14)
+                }
+            } else {
+                ForEach(visibleMonths, id: \.self) { monthDate in
+                    let monthX = timelineXPosition(
+                        for: monthDate,
+                        plotLeading: 0,
+                        plotWidth: width
+                    )
+
+                    Circle()
+                        .fill(AppPlanPalette.gridLine)
+                        .frame(width: 4, height: 4)
+                        .position(x: monthX, y: axisY)
+
+                    let monthNum = Calendar.autoupdatingCurrent.component(.month, from: monthDate)
+                    Text("\(monthNum)月")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.secondaryText)
+                        .position(x: monthX, y: axisY + 14)
+                }
+            }
+
+            // 4. Milestone glowing dots on axis
+            ForEach(visibleMilestones) { milestone in
+                let dotX = timelineXPosition(
+                    for: milestone.date,
+                    plotLeading: 0,
+                    plotWidth: width
+                )
+
+                Circle()
+                    .fill(AppPlanPalette.milestoneLight.opacity(0.32))
+                    .frame(width: 14, height: 14)
+                    .position(x: dotX, y: axisY)
+
+                Circle()
+                    .fill(AppPlanPalette.milestoneDeep)
+                    .frame(width: 6, height: 6)
+                    .position(x: dotX, y: axisY)
+            }
+
+            // 5. Milestone cards & notch triangles
+            if hasMilestones {
+                ForEach(visibleMilestones) { milestone in
+                    if let cardCenterX = cardCenters[milestone.id] {
+                        VStack(spacing: 0) {
+                            milestoneRulerCard(for: milestone)
+
+                            DownwardPointerTriangle()
+                                .fill(AppPlanPalette.milestoneDeep)
+                                .frame(width: 8, height: 4)
+                        }
+                        .position(x: cardCenterX, y: 16)
+                        .onTapGesture {
+                            isMilestonesPopoverPresented = true
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: rulerHeight)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+    }
+
+    private func milestoneRulerCard(for milestone: PlanMilestone) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(milestone.title)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(AppSurfaceTheme.invertedText)
+                .lineLimit(1)
+
+            Text(milestoneRulerSubtitle(for: milestone))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(AppSurfaceTheme.invertedText.opacity(0.88))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            AppPlanPalette.milestoneLight,
+                            AppPlanPalette.milestoneDeep
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(AppSurfaceTheme.invertedText.opacity(0.28), lineWidth: 0.8)
+        )
+        .shadow(color: AppPlanPalette.milestoneDeep.opacity(0.35), radius: 3, x: 0, y: 1.5)
+    }
+
+    private func milestoneRulerSubtitle(for milestone: PlanMilestone) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM.dd"
+        let dateStr = formatter.string(from: milestone.date)
+        let days = viewModel.daysRemaining(to: milestone.date)
+        let countStr: String = {
+            if days > 0 {
+                return "\(days)天后"
+            } else if days == 0 {
+                return "今天"
+            } else {
+                return "逾期\(abs(days))天"
+            }
+        }()
+        return "\(dateStr) · \(countStr)"
+    }
+
+    private var visibleDaysInMonth: [Date] {
+        let calendar = Calendar.autoupdatingCurrent
+        var days: [Date] = []
+        var current = viewModel.visibleWindow.start
+        while current <= viewModel.visibleWindow.end {
+            let dayNum = calendar.component(.day, from: current)
+            if dayNum == 1 || dayNum % 5 == 0 {
+                days.append(current)
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: current) else { break }
+            current = next
+        }
+        return days
+    }
+
+    private var visibleMonths: [Date] {
+        let calendar = Calendar.autoupdatingCurrent
+        var months: [Date] = []
+        var current = viewModel.visibleWindow.start
+        while current <= viewModel.visibleWindow.end {
+            let comps = calendar.dateComponents([.year, .month], from: current)
+            if let monthStart = calendar.date(from: comps), !months.contains(monthStart) {
+                months.append(monthStart)
+            }
+            guard let next = calendar.date(byAdding: .month, value: 1, to: current) else { break }
+            current = next
+        }
+        return months
+    }
+
+    private func timelineXPosition(for date: Date, plotLeading: CGFloat, plotWidth: CGFloat) -> CGFloat {
+        let start = viewModel.visibleWindow.start.timeIntervalSinceReferenceDate
+        let end = viewModel.visibleWindow.end.timeIntervalSinceReferenceDate
+        let current = date.timeIntervalSinceReferenceDate
+        guard end > start else { return plotLeading }
+        let fraction = (current - start) / (end - start)
+        return plotLeading + CGFloat(max(0, min(1, fraction))) * plotWidth
+    }
+
+    private func calculateMilestoneCardCenters(
+        milestones: [PlanMilestone],
+        plotLeading: CGFloat,
+        plotWidth: CGFloat
+    ) -> [UUID: CGFloat] {
+        guard !milestones.isEmpty else { return [:] }
+        let minSpacing: CGFloat = 136
+        let minX = plotLeading + 60
+        let maxX = plotLeading + plotWidth - 60
+
+        var centers: [(id: UUID, x: CGFloat)] = milestones.map {
+            ($0.id, min(maxX, max(minX, timelineXPosition(for: $0.date, plotLeading: plotLeading, plotWidth: plotWidth))))
+        }
+
+        if centers.count > 1 {
+            for _ in 0..<6 {
+                for i in 1..<centers.count {
+                    let diff = centers[i].x - centers[i-1].x
+                    if diff < minSpacing {
+                        let push = (minSpacing - diff) / 2
+                        centers[i-1].x = max(minX, centers[i-1].x - push)
+                        centers[i].x = min(maxX, centers[i].x + push)
+                    }
+                }
+            }
+        }
+
+        var result: [UUID: CGFloat] = [:]
+        for item in centers {
+            result[item.id] = item.x
+        }
+        return result
+    }
+
+    private func milestoneConnectorPath(from notchX: CGFloat, notchY: CGFloat, to dotX: CGFloat, dotY: CGFloat) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: notchX, y: notchY))
+            if abs(notchX - dotX) < 4 {
+                p.addLine(to: CGPoint(x: dotX, y: dotY))
+            } else {
+                let midY = notchY + (dotY - notchY) * 0.5
+                let cornerRadius: CGFloat = 6
+                let isMovingRight = dotX > notchX
+                let r = min(cornerRadius, abs(dotX - notchX) / 2, (dotY - notchY) / 4)
+
+                p.addLine(to: CGPoint(x: notchX, y: midY - r))
+                p.addQuadCurve(
+                    to: CGPoint(x: isMovingRight ? notchX + r : notchX - r, y: midY),
+                    control: CGPoint(x: notchX, y: midY)
+                )
+                p.addLine(to: CGPoint(x: isMovingRight ? dotX - r : dotX + r, y: midY))
+                p.addQuadCurve(
+                    to: CGPoint(x: dotX, y: midY + r),
+                    control: CGPoint(x: dotX, y: midY)
+                )
+                p.addLine(to: CGPoint(x: dotX, y: dotY))
+            }
+        }
+    }
+
+    private var milestoneHeaderButton: some View {
+        Button {
+            isMilestonesPopoverPresented.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(
+                        viewModel.milestones.isEmpty
+                            ? AppSurfaceTheme.secondaryText
+                            : AppPlanPalette.milestone
+                    )
+
+                if !viewModel.milestones.isEmpty {
+                    Text("\(viewModel.milestones.filter(\.isEnabled).count)")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPlanPalette.milestoneText)
+                }
+            }
+            .padding(.horizontal, viewModel.milestones.isEmpty ? 8 : 9)
+            .padding(.vertical, 5)
+            .background(
+                AppGlassCapsuleSurface(
+                    tint: viewModel.milestones.isEmpty
+                        ? nil
+                        : AppPlanPalette.milestone.opacity(0.12)
+                )
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        viewModel.milestones.isEmpty
+                            ? AppSurfaceTheme.sandBorder
+                            : AppPlanPalette.milestone.opacity(0.35),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.06), radius: 3, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
+        .help("关键时间节点")
+        .popover(isPresented: $isMilestonesPopoverPresented, arrowEdge: .bottom) {
+            milestonesPopoverView
+        }
+    }
+
+    private var milestoneFloatingButton: some View {
+        milestoneHeaderButton
+    }
+
+    private var milestonesPopoverView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(AppPlanPalette.milestone)
+                Text("关键时间节点")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppSurfaceTheme.primaryText)
+                Spacer()
+                if !viewModel.milestones.isEmpty {
+                    Text("\(viewModel.milestones.count) 个节点")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.secondaryText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(AppGlassCapsuleSurface())
+                }
+            }
+
+            Text("在甘特图中以红色虚线标出关键节点，清晰把控冲刺节奏。")
+                .font(.system(size: 12, design: .rounded))
+                .foregroundStyle(AppSurfaceTheme.secondaryText)
+
+            Divider()
+
+            if viewModel.milestones.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "flag.badge.ellipsis")
+                        .font(.system(size: 24))
+                        .foregroundStyle(AppPlanPalette.milestone.opacity(0.6))
+                        .padding(.top, 4)
+                    Text("暂无标记的关键节点")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.secondaryText)
+                    Text("可添加如「国考」「考研」「毕业答辩」等关键日期")
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.tertiaryText)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            } else {
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(spacing: 8) {
+                        ForEach(viewModel.milestones) { milestone in
+                            milestoneRow(milestone)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(maxHeight: 180)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("添加新节点")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppSurfaceTheme.primaryText)
+
+                HStack(spacing: 6) {
+                    presetChip(title: "国考", month: 11, day: 28)
+                    presetChip(title: "考研", month: 12, day: 26)
+                    presetChip(title: "期末考", month: 1, day: 15)
+                }
+
+                HStack(spacing: 8) {
+                    TextField("节点名称", text: $newMilestoneTitle)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 13, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                        .onSubmit {
+                            commitAddMilestone()
+                        }
+
+                    DatePicker("", selection: $newMilestoneDate, displayedComponents: .date)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                }
+
+                Button {
+                    commitAddMilestone()
+                } label: {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "plus")
+                        Text("标记到甘特图")
+                        Spacer()
+                    }
+                }
+                .buttonStyle(AppAccentButtonStyle())
+                .disabled(newMilestoneTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 330)
+        .onAppear {
+            if newMilestoneTitle.isEmpty {
+                newMilestoneDate = defaultMilestoneDate()
+            }
+        }
+    }
+
+    private func milestoneRow(_ milestone: PlanMilestone) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                viewModel.toggleMilestone(id: milestone.id)
+            } label: {
+                Image(systemName: milestone.isEnabled ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(
+                        milestone.isEnabled
+                            ? AppPlanPalette.milestone
+                            : AppSurfaceTheme.tertiaryText
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(milestone.isEnabled ? "在甘特图中隐藏" : "在甘特图中显示")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(milestone.title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(milestone.isEnabled ? AppSurfaceTheme.primaryText : AppSurfaceTheme.tertiaryText)
+                Text(viewModel.formattedFullDate(for: milestone.date))
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(AppSurfaceTheme.secondaryText)
+            }
+
+            Spacer(minLength: 4)
+
+            let days = viewModel.daysRemaining(to: milestone.date)
+            let countdownText = viewModel.formattedCountdown(for: milestone)
+            Text(countdownText)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(
+                    days >= 0
+                        ? AppPlanPalette.milestoneText
+                        : AppSurfaceTheme.secondaryText
+                )
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule()
+                        .fill(
+                            days >= 0
+                                ? AppPlanPalette.milestone.opacity(0.12)
+                                : Color.gray.opacity(0.12)
+                        )
+                )
+
+            Button {
+                viewModel.jumpToDate(milestone.date)
+            } label: {
+                Image(systemName: "scope")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppSurfaceTheme.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .help("在甘特图中聚焦")
+
+            Button {
+                viewModel.deleteMilestone(id: milestone.id)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppSurfaceTheme.tertiaryText)
+            }
+            .buttonStyle(.plain)
+            .help("删除节点")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(AppCardSurface(style: .soft, cornerRadius: 8))
+    }
+
+    private func presetChip(title: String, month: Int, day: Int) -> some View {
+        Button {
+            newMilestoneTitle = title
+            let cal = Calendar.autoupdatingCurrent
+            let currentYear = cal.component(.year, from: Date())
+            var components = DateComponents()
+            components.year = currentYear
+            components.month = month
+            components.day = day
+            components.hour = 9
+            if let date = cal.date(from: components) {
+                newMilestoneDate = date
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 8))
+                Text("\(title) (\(month)/\(day))")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule()
+                    .fill(AppPlanPalette.milestone.opacity(0.12))
+            )
+            .foregroundStyle(AppPlanPalette.milestoneText)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func defaultMilestoneDate() -> Date {
+        let cal = Calendar.autoupdatingCurrent
+        let year = cal.component(.year, from: Date())
+        var components = DateComponents()
+        components.year = year
+        components.month = 11
+        components.day = 28
+        components.hour = 9
+        return cal.date(from: components) ?? Date().addingTimeInterval(86400 * 60)
+    }
+
+    private func commitAddMilestone() {
+        let trimmed = newMilestoneTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        viewModel.addMilestone(title: trimmed, date: newMilestoneDate)
+        newMilestoneTitle = ""
     }
 
     private var goalsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Goals")
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
                 .foregroundStyle(AppSurfaceTheme.primaryText)
 
             if viewModel.activeGoals.isEmpty {
@@ -372,7 +1124,7 @@ struct PlanDashboardView: View {
                         }
                     }
                 }
-                .background(AppCardSurface(style: .standard, cornerRadius: 24))
+                .background(AppCardSurface(style: .standard, cornerRadius: 22))
             }
 
             VStack(alignment: .leading, spacing: 12) {
@@ -381,7 +1133,7 @@ struct PlanDashboardView: View {
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
                         Text("No Man's Land")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.primaryText)
 
                         if !viewModel.noMansLandGoals.isEmpty {
@@ -420,7 +1172,7 @@ struct PlanDashboardView: View {
                                 }
                             }
                         }
-                        .background(AppCardSurface(style: .standard, cornerRadius: 24))
+                        .background(AppCardSurface(style: .standard, cornerRadius: 22))
                     }
                 }
             }
@@ -435,7 +1187,7 @@ struct PlanDashboardView: View {
                 .frame(maxHeight: .infinity)
                 .opacity(goal.status == .completed ? 0.56 : 0.88)
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 goalRowHeader(for: goal, readOnly: readOnly)
                 goalProgressSummary(for: goal, readOnly: readOnly)
             }
@@ -445,7 +1197,7 @@ struct PlanDashboardView: View {
         .padding(.vertical, 18)
         .id(goal.id)
         .background(goalRowFrameReader(for: goal))
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .highPriorityGesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .named(goalListCoordinateSpace))
                 .onChanged { value in
@@ -493,7 +1245,7 @@ struct PlanDashboardView: View {
     }
 
     private func goalActionCluster(for goal: PlanGoal, readOnly: Bool) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             goalStatusCapsule(for: goal)
 
             if !readOnly {
@@ -507,8 +1259,8 @@ struct PlanDashboardView: View {
                 }
                 .buttonStyle(
                     AppGlassButtonStyle(
-                        tint: Color(red: 0.90, green: 0.40, blue: 0.42),
-                        foregroundColor: Color(red: 0.63, green: 0.18, blue: 0.20)
+                        tint: AppDangerPalette.soft,
+                        foregroundColor: AppDangerPalette.text
                     )
                 )
             }
@@ -531,7 +1283,7 @@ struct PlanDashboardView: View {
             }
         }
         .padding(6)
-        .background(AppInputSurface(cornerRadius: 18))
+        .background(AppInputSurface(cornerRadius: 16))
     }
 
     private func goalStatusChip(for status: PlanGoalStatus) -> some View {
@@ -553,17 +1305,17 @@ struct PlanDashboardView: View {
                     Group {
                         if isSelected {
                             AppGlassRoundedSurface(
-                                cornerRadius: 14,
+                                cornerRadius: 12,
                                 tint: statusColor(for: status)
                             )
                         } else {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(Color.clear)
                         }
                     }
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(
                             isSelected ? Color.clear : AppSurfaceTheme.outline.opacity(0.9),
                             lineWidth: 1
@@ -574,9 +1326,9 @@ struct PlanDashboardView: View {
     }
 
     private func goalPrimaryDetails(for goal: PlanGoal) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(goal.title)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(AppSurfaceTheme.primaryText)
 
             Text(goalDateText(goal))
@@ -585,7 +1337,7 @@ struct PlanDashboardView: View {
 
             if let notes = goal.notes, !notes.isEmpty {
                 Text(notes)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(AppSurfaceTheme.secondaryText)
                     .lineLimit(2)
             }
@@ -597,16 +1349,18 @@ struct PlanDashboardView: View {
             AppCanvasBackground()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(viewModel.isEditingGoal ? "Edit Goal" : "Create Goal")
+                        Text(AppText.tr(viewModel.isEditingGoal ? "Edit Goal" : "Create Goal"))
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.primaryText)
 
                         Text(
-                            viewModel.isEditingGoal
-                                ? "Update the goal details here. Allocation Across Subtasks is edited below for this goal."
-                                : "Set the long-term goal title, notes, date range, and status. Subtasks can be added from the expanded goal list after saving."
+                            AppText.tr(
+                                viewModel.isEditingGoal
+                                    ? "Update the goal details here. Allocation Across Subtasks is edited below for this goal."
+                                    : "Set the long-term goal title, notes, date range, and status. Subtasks can be added from the expanded goal list after saving."
+                            )
                         )
                             .font(.system(size: 15, weight: .medium, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.secondaryText)
@@ -625,7 +1379,7 @@ struct PlanDashboardView: View {
                         goalComposerAllocationSection
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Status")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.secondaryText)
@@ -633,7 +1387,7 @@ struct PlanDashboardView: View {
                         goalStatusFlowPicker
                     }
 
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Start time")
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -648,7 +1402,7 @@ struct PlanDashboardView: View {
                             .labelsHidden()
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
-                            .background(AppInputSurface(cornerRadius: 18))
+                            .background(AppInputSurface(cornerRadius: 16))
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
@@ -665,7 +1419,7 @@ struct PlanDashboardView: View {
                             .labelsHidden()
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
-                            .background(AppInputSurface(cornerRadius: 18))
+                            .background(AppInputSurface(cornerRadius: 16))
                         }
                     }
 
@@ -678,12 +1432,12 @@ struct PlanDashboardView: View {
                     HStack(spacing: 12) {
                         Spacer(minLength: 0)
 
-                        Button("Cancel") {
+                        Button(AppText.tr("Cancel")) {
                             viewModel.dismissGoalSheet()
                         }
                         .buttonStyle(AppGlassButtonStyle())
 
-                        Button(viewModel.isEditingGoal ? "Save" : "Create") {
+                        Button(AppText.tr(viewModel.isEditingGoal ? "Save" : "Create")) {
                             _ = viewModel.saveGoal()
                         }
                         .buttonStyle(AppAccentButtonStyle())
@@ -716,11 +1470,11 @@ struct PlanDashboardView: View {
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(AppSurfaceTheme.tertiaryText)
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(viewModel.goalComposerSubtaskShareRows) { row in
                         HStack(alignment: .center, spacing: 12) {
                             Text(row.title)
-                                .font(.system(size: 14, weight: .medium, design: .rounded))
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
                                 .foregroundStyle(AppSurfaceTheme.primaryText)
 
                             Spacer(minLength: 12)
@@ -736,7 +1490,7 @@ struct PlanDashboardView: View {
             }
         }
         .padding(18)
-        .background(AppInputSurface(cornerRadius: 20))
+        .background(AppInputSurface(cornerRadius: 22))
     }
 
     private var chartHeight: CGFloat {
@@ -745,6 +1499,8 @@ struct PlanDashboardView: View {
 
     private var chartCardHeight: CGFloat {
         chartHeight
+            + rulerHeight
+            + 12
             + PlanTimelinePresentation.timelineCardTopPadding
             + PlanTimelinePresentation.timelineCardBottomPadding
             + timelineScrollerAllowance
@@ -782,11 +1538,17 @@ struct PlanDashboardView: View {
             to: viewModel.visibleWindow.end
         ) ?? viewModel.visibleWindow.end
 
+        let startMonth = Calendar.autoupdatingCurrent.component(.month, from: viewModel.visibleWindow.start)
+        let endMonth = Calendar.autoupdatingCurrent.component(.month, from: endDate)
+
         if Calendar.autoupdatingCurrent.isDate(
             viewModel.visibleWindow.start,
             equalTo: endDate,
             toGranularity: .year
         ) {
+            if startMonth == endMonth {
+                return startFormatter.string(from: viewModel.visibleWindow.start)
+            }
             return "\(startFormatter.string(from: viewModel.visibleWindow.start)) - \(endFormatter.string(from: endDate))"
         }
 
@@ -806,10 +1568,10 @@ struct PlanDashboardView: View {
         let progressTint = statusColor(for: goal.status)
         let progressPercent = viewModel.progressPercent(for: goal)
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Overall Progress")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(AppSurfaceTheme.secondaryText)
 
                 Spacer(minLength: 12)
@@ -900,7 +1662,7 @@ struct PlanDashboardView: View {
         let linkedTaskCount = viewModel.linkedTaskCount(for: subtask)
         let tint = statusColor(for: goal.status)
 
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 6) {
                 Text(subtask.title)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -930,12 +1692,12 @@ struct PlanDashboardView: View {
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(
                             progressPercent >= 100
-                                ? Color(red: 0.98, green: 0.86, blue: 0.45)
+                                ? AppPlanPalette.todayLight
                                 : tint.opacity(0.88)
                         )
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     goalSubtaskMetricBlock(for: subtask)
 
                     goalSubtaskSecondaryBlock(for: subtask, linkedTaskCount: linkedTaskCount)
@@ -1038,7 +1800,7 @@ struct PlanDashboardView: View {
 
     private func goalSubtaskSecondaryBlock(for subtask: PlanGoalSubtask, linkedTaskCount: Int) -> some View {
         Text(goalSubtaskSecondaryText(for: subtask, linkedTaskCount: linkedTaskCount))
-            .font(.system(size: 7, weight: .semibold, design: .rounded))
+            .font(.system(size: 6, weight: .semibold, design: .rounded))
             .foregroundStyle(AppSurfaceTheme.tertiaryText)
             .lineLimit(2)
             .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .topLeading)
@@ -1076,20 +1838,16 @@ struct PlanDashboardView: View {
             .offset(y: 0.5)
     }
 
-    private var subtaskComposerSheet: some View {
+    var subtaskComposerSheet: some View {
         ZStack {
             AppCanvasBackground()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(viewModel.isEditingSubtask ? "Edit Subtask" : "Create Subtask")
+                        Text(AppText.tr(viewModel.isEditingSubtask ? "Edit Subtask" : "Create Subtask"))
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.primaryText)
-
-                        Text("Subtask Metrics")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(AppSurfaceTheme.secondaryText)
 
                         Text("Choose Estimated when you only know the rough share of the goal, then switch to Quantified once the metric becomes clear.")
                             .font(.system(size: 15, weight: .medium, design: .rounded))
@@ -1098,7 +1856,7 @@ struct PlanDashboardView: View {
 
                     AppPromptedTextField("Subtask title", text: $viewModel.subtaskDraftTitle)
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Tracking Mode")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.secondaryText)
@@ -1116,7 +1874,7 @@ struct PlanDashboardView: View {
                     }
 
                     if viewModel.subtaskDraftTrackingMode == .quantified {
-                        HStack(alignment: .top, spacing: 14) {
+                        HStack(alignment: .top, spacing: 12) {
                             AppPromptedTextField(
                                 "Current value",
                                 text: Binding(
@@ -1140,7 +1898,7 @@ struct PlanDashboardView: View {
                         )
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Automatic Preview")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(AppSurfaceTheme.secondaryText)
@@ -1160,7 +1918,7 @@ struct PlanDashboardView: View {
                         if viewModel.subtaskDraftTrackingMode == .estimated {
                             DraggableGoalProgressBar(
                                 progress: Double(viewModel.currentSubtaskPreviewProgressPercent ?? 0) / 100,
-                                tint: Color(red: 0.78, green: 0.53, blue: 0.36),
+                                tint: AppPlanPalette.progressClay,
                                 onProgressChange: { progress in
                                     viewModel.setSubtaskDraftEstimatedPreviewProgress(progress * 100)
                                 }
@@ -1169,13 +1927,13 @@ struct PlanDashboardView: View {
                         } else {
                             GoalProgressBar(
                                 progress: Double(viewModel.currentSubtaskPreviewProgressPercent ?? 0) / 100,
-                                tint: Color(red: 0.78, green: 0.53, blue: 0.36)
+                                tint: AppPlanPalette.progressClay
                             )
                             .frame(height: 10)
                         }
                     }
                     .padding(18)
-                    .background(AppGlassRoundedSurface(cornerRadius: 20, tint: Color(red: 0.82, green: 0.70, blue: 0.60)))
+                    .background(AppGlassRoundedSurface(cornerRadius: 22, tint: AppSurfacePalette.warmTintDeep))
 
                     if viewModel.subtaskDraftTrackingMode == .quantified {
                         VStack(alignment: .leading, spacing: 12) {
@@ -1190,37 +1948,23 @@ struct PlanDashboardView: View {
                                     presentNewTodayTaskFromSubtaskSheet()
                                 } label: {
                                     linkedTaskActionButtonLabel(
-                                        title: "NewT",
-                                        subtitle: "Create today task",
                                         systemImage: "calendar.badge.plus",
-                                        accent: Color(red: 0.84, green: 0.63, blue: 0.34)
+                                        accent: AppPlanPalette.iconCreate
                                     )
-                                    .frame(maxWidth: .infinity, minHeight: 58)
                                 }
-                                .buttonStyle(
-                                    AppGlassButtonStyle(
-                                        cornerRadius: 20,
-                                        tint: Color(red: 0.89, green: 0.77, blue: 0.66)
-                                    )
-                                )
+                                .buttonStyle(LinkedTaskActionButtonStyle())
+                                .help(AppText.tr("Create Today Task"))
 
                                 Button {
                                     viewModel.presentLinkExistingTaskSheet()
                                 } label: {
                                     linkedTaskActionButtonLabel(
-                                        title: "LinkT",
-                                        subtitle: "Attach existing",
                                         systemImage: "link.badge.plus",
-                                        accent: Color(red: 0.56, green: 0.62, blue: 0.70)
+                                        accent: AppPlanPalette.iconLink
                                     )
-                                    .frame(maxWidth: .infinity, minHeight: 58)
                                 }
-                                .buttonStyle(
-                                    AppGlassButtonStyle(
-                                        cornerRadius: 20,
-                                        tint: Color(red: 0.82, green: 0.86, blue: 0.91)
-                                    )
-                                )
+                                .buttonStyle(LinkedTaskActionButtonStyle())
+                                .help(AppText.tr("Link Existing Task"))
                             }
 
                             if viewModel.linkedTasksForEditingSubtask.isEmpty {
@@ -1228,28 +1972,18 @@ struct PlanDashboardView: View {
                                     .font(.system(size: 13, weight: .medium, design: .rounded))
                                     .foregroundStyle(AppSurfaceTheme.tertiaryText)
                             } else {
-                                VStack(alignment: .leading, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 8) {
                                     ForEach(viewModel.linkedTasksForEditingSubtask) { task in
-                                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(task.title)
-                                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                                    .foregroundStyle(AppSurfaceTheme.primaryText)
-
-                                                Text(AppText.format("Contribution %@", PlanViewModel.formatMetricValue(task.contributionValue ?? 0)))
-                                                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                                                    .foregroundStyle(AppSurfaceTheme.tertiaryText)
-                                            }
-
-                                            Spacer(minLength: 12)
-
-                                            Button("Unlink") {
+                                        LinkedTaskItemRow(
+                                            task: task,
+                                            unitLabel: viewModel.subtaskDraftUnitLabel,
+                                            onUpdateContribution: { newValue in
+                                                viewModel.updateTaskContributionValue(task, contributionValue: newValue)
+                                            },
+                                            onUnlink: {
                                                 viewModel.unlinkTask(task)
                                             }
-                                            .buttonStyle(AppGlassButtonStyle())
-                                        }
-                                        .padding(14)
-                                        .background(AppInputSurface(cornerRadius: 18))
+                                        )
                                     }
                                 }
                             }
@@ -1275,12 +2009,12 @@ struct PlanDashboardView: View {
                     HStack(spacing: 12) {
                         Spacer(minLength: 0)
 
-                        Button("Cancel") {
+                        Button(AppText.tr("Cancel")) {
                             viewModel.dismissSubtaskSheet()
                         }
                         .buttonStyle(AppGlassButtonStyle())
 
-                        Button(viewModel.isEditingSubtask ? "Save" : "Create") {
+                        Button(AppText.tr(viewModel.isEditingSubtask ? "Save" : "Create")) {
                             _ = viewModel.saveSubtask()
                         }
                         .buttonStyle(AppAccentButtonStyle())
@@ -1310,14 +2044,14 @@ struct PlanDashboardView: View {
         ZStack {
             AppCanvasBackground()
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Link Existing Task")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundStyle(AppSurfaceTheme.primaryText)
 
                     Text("Select an existing Today task or repeating task. If it is already linked to another subtask, linking here will move it.")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(AppSurfaceTheme.secondaryText)
                 }
 
@@ -1327,14 +2061,14 @@ struct PlanDashboardView: View {
                 )
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         if viewModel.linkableTasks.isEmpty {
                             Text("No current Today tasks or repeating tasks are available to link.")
                                 .font(.system(size: 13, weight: .medium, design: .rounded))
                                 .foregroundStyle(AppSurfaceTheme.tertiaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
-                                .background(AppInputSurface(cornerRadius: 18))
+                                .background(AppInputSurface(cornerRadius: 16))
                         } else {
                             ForEach(viewModel.linkableTasks) { task in
                                 Button {
@@ -1343,7 +2077,7 @@ struct PlanDashboardView: View {
                                     HStack(alignment: .top, spacing: 12) {
                                         VStack(alignment: .leading, spacing: 6) {
                                             Text(task.title)
-                                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                                 .foregroundStyle(AppSurfaceTheme.primaryText)
 
                                             if let relationText = linkedTaskRelationText(for: task) {
@@ -1357,13 +2091,13 @@ struct PlanDashboardView: View {
 
                                         if viewModel.selectedLinkTaskID == task.id {
                                             Image(systemName: "checkmark.circle.fill")
-                                                .foregroundStyle(Color(red: 0.58, green: 0.66, blue: 0.42))
+                                                .foregroundStyle(AppPlanPalette.iconCheck)
                                         }
                                     }
                                     .padding(14)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
                                             .fill(
                                                 viewModel.selectedLinkTaskID == task.id
                                                 ? Color.white.opacity(0.30)
@@ -1381,12 +2115,12 @@ struct PlanDashboardView: View {
                 HStack(spacing: 12) {
                     Spacer(minLength: 0)
 
-                    Button("Cancel") {
+                    Button(AppText.tr("Cancel")) {
                         viewModel.dismissTaskLinkSheet()
                     }
                     .buttonStyle(AppGlassButtonStyle())
 
-                    Button("Link") {
+                    Button(AppText.tr("Link")) {
                         _ = viewModel.confirmSelectedTaskLink()
                     }
                     .buttonStyle(AppAccentButtonStyle())
@@ -1400,7 +2134,7 @@ struct PlanDashboardView: View {
     private var subtaskPreviewMetricText: String {
         if viewModel.subtaskDraftTrackingMode == .estimated {
             let progressValue = PlanViewModel.formatMetricValue(viewModel.currentSubtaskPreviewValue)
-            return "\(progressValue)% complete"
+            return AppText.format("%@ complete", "\(progressValue)%")
         }
 
         let currentValue = PlanViewModel.formatMetricValue(viewModel.currentSubtaskPreviewValue)
@@ -1422,7 +2156,7 @@ struct PlanDashboardView: View {
 
     private func goalSubtaskMetricText(for subtask: PlanGoalSubtask) -> String {
         if subtask.trackingMode == .estimated {
-            return "\(viewModel.progressPercent(for: subtask))% complete"
+            return AppText.format("%@ complete", "\(viewModel.progressPercent(for: subtask))%")
         }
 
         let currentValue = PlanViewModel.formatMetricValue(viewModel.currentValue(for: subtask))
@@ -1434,7 +2168,7 @@ struct PlanDashboardView: View {
     }
 
     private func goalSubtaskSecondaryText(for subtask: PlanGoalSubtask, linkedTaskCount: Int) -> String {
-        let goalShareText = "\(PlanViewModel.formatMetricValue(subtask.goalSharePercent))% of goal"
+        let goalShareText = AppText.format("%@ of goal", "\(PlanViewModel.formatMetricValue(subtask.goalSharePercent))%")
 
         guard subtask.trackingMode == .quantified else {
             return goalShareText
@@ -1444,19 +2178,19 @@ struct PlanDashboardView: View {
             return goalShareText
         }
 
-        return "\(goalShareText) · \(linkedTaskCount) linked tasks"
+        return AppText.format("%@ · %d linked tasks", goalShareText, linkedTaskCount)
     }
 
     private func linkedTaskRelationText(for task: FocusTask) -> String? {
         guard let linkedSubtaskID = task.linkedSubtaskID else {
-            return task.isCompleted ? "Completed task" : "Unlinked task"
+            return task.isCompleted ? AppText.tr("Completed task") : AppText.tr("Unlinked task")
         }
 
         guard let title = viewModel.subtaskTitle(for: linkedSubtaskID) else {
-            return "Linked to another subtask"
+            return AppText.tr("Linked to another subtask")
         }
 
-        return "Currently linked to \(title)"
+        return AppText.format("Currently linked to %@", title)
     }
 
     private func presentNewTodayTaskFromSubtaskSheet() {
@@ -1496,39 +2230,158 @@ struct PlanDashboardView: View {
     }
 
     private func linkedTaskActionButtonLabel(
-        title: String,
-        subtitle: String,
         systemImage: String,
         accent: Color
     ) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(accent.opacity(0.18))
-                    .frame(width: 36, height: 36)
+        ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.88))
 
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(accent.opacity(0.96))
-            }
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(accent.opacity(0.12))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppSurfaceTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(accent.opacity(0.38), lineWidth: 1.2)
 
-                Text(subtitle)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(AppSurfaceTheme.tertiaryText)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
+            Image(systemName: systemImage)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(accent)
         }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+        .frame(width: 40, height: 40)
+        .shadow(color: Color.black.opacity(0.06), radius: 4, x: 0, y: 2)
+    }
+
+    private struct LinkedTaskActionButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+                .opacity(configuration.isPressed ? 0.78 : 1.0)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+
+    private struct LinkedTaskItemRow: View {
+        let task: FocusTask
+        let unitLabel: String
+        let onUpdateContribution: (Double) -> Void
+        let onUnlink: () -> Void
+
+        @State private var text: String = ""
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(task.title)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(AppSurfaceTheme.primaryText)
+
+                    HStack(alignment: .center, spacing: 6) {
+                        Text("Contribution")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(AppSurfaceTheme.secondaryText)
+
+                        HStack(spacing: 2) {
+                            TextField("", text: $text)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(AppSurfaceTheme.primaryText)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 52, height: 26)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.white.opacity(0.85))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(isFocused ? Color.accentColor : Color.black.opacity(0.12), lineWidth: 1)
+                                )
+                                .focused($isFocused)
+                                .onSubmit {
+                                    commitText()
+                                }
+                                .onChange(of: isFocused) { _, focused in
+                                    if !focused {
+                                        commitText()
+                                    }
+                                }
+
+                            Button {
+                                adjust(by: -1)
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(AppSurfaceTheme.primaryText)
+                                    .frame(width: 22, height: 26)
+                                    .background(Color.white.opacity(0.75))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled((Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) <= 0)
+
+                            Button {
+                                adjust(by: 1)
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(AppSurfaceTheme.primaryText)
+                                    .frame(width: 22, height: 26)
+                                    .background(Color.white.opacity(0.75))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        let cleanUnit = unitLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !cleanUnit.isEmpty {
+                            Text(cleanUnit)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(AppSurfaceTheme.tertiaryText)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 12)
+
+                Button("Unlink") {
+                    onUnlink()
+                }
+                .buttonStyle(AppGlassButtonStyle())
+            }
+            .padding(14)
+            .background(AppInputSurface(cornerRadius: 16))
+            .onAppear {
+                text = PlanViewModel.formatMetricValue(task.contributionValue ?? 0)
+            }
+            .onChange(of: task.contributionValue) { _, newValue in
+                if !isFocused {
+                    text = PlanViewModel.formatMetricValue(newValue ?? 0)
+                }
+            }
+        }
+
+        private func commitText() {
+            if let val = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)), val >= 0 {
+                onUpdateContribution(val)
+            } else {
+                text = PlanViewModel.formatMetricValue(task.contributionValue ?? 0)
+            }
+        }
+
+        private func adjust(by delta: Double) {
+            let current = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? (task.contributionValue ?? 0)
+            let new = max(0, current + delta)
+            text = PlanViewModel.formatMetricValue(new)
+            onUpdateContribution(new)
+        }
     }
 
     private func goalRowFrameReader(for goal: PlanGoal) -> some View {
@@ -1738,6 +2591,51 @@ struct PlanDashboardView: View {
         }
     }
 
+    private func timelineAnnotationAlignment(for placement: PlanGoalLabelPlacement) -> Alignment {
+        switch placement {
+        case .inside:
+            .center
+        case .leadingOutside:
+            .leading
+        case .trailingOutside:
+            .trailing
+        }
+    }
+
+    private func goalTimelineTimeText(for goal: PlanGoal) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        let startHour = calendar.component(.hour, from: goal.startAt)
+        let startMin = calendar.component(.minute, from: goal.startAt)
+        let endHour = calendar.component(.hour, from: goal.endAt)
+        let endMin = calendar.component(.minute, from: goal.endAt)
+        let hasTime = (startHour != 0 || startMin != 0 || endHour != 0 || endMin != 0)
+
+        let sameYear = calendar.isDate(goal.startAt, equalTo: goal.endAt, toGranularity: .year)
+
+        if calendar.isDate(goal.startAt, inSameDayAs: goal.endAt) {
+            let dateFmt = DateFormatter()
+            dateFmt.locale = Locale(identifier: "zh_CN")
+            dateFmt.dateFormat = sameYear ? "M月d日" : "yyyy年M月d日"
+            if hasTime {
+                let timeFmt = DateFormatter()
+                timeFmt.locale = Locale(identifier: "zh_CN")
+                timeFmt.dateFormat = "HH:mm"
+                return "\(dateFmt.string(from: goal.startAt)) \(timeFmt.string(from: goal.startAt)) - \(timeFmt.string(from: goal.endAt))"
+            } else {
+                return dateFmt.string(from: goal.startAt)
+            }
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        if hasTime {
+            formatter.dateFormat = sameYear ? "M月d日 HH:mm" : "yyyy年M月d日 HH:mm"
+        } else {
+            formatter.dateFormat = sameYear ? "M月d日" : "yyyy年M月d日"
+        }
+        return "\(formatter.string(from: goal.startAt)) - \(formatter.string(from: goal.endAt))"
+    }
+
     @ViewBuilder
     private func goalBarLabel(_ goal: PlanGoal, placement: PlanGoalLabelPlacement) -> some View {
         let label = Text(goal.title)
@@ -1768,7 +2666,7 @@ struct PlanDashboardView: View {
             .annotation(position: .overlay, alignment: .center) {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(red: 0.84, green: 0.24, blue: 0.22))
+                    .foregroundStyle(AppDangerPalette.solid)
                     .padding(6)
                     .background(
                         Circle()
@@ -1798,7 +2696,29 @@ struct PlanDashboardView: View {
             }
             .frame(width: plotRect.width, height: plotRect.height)
             .position(x: plotRect.midX, y: plotRect.midY)
+            .preference(
+                key: GoalRowCentersPreferenceKey.self,
+                value: calculateGoalRowCenters(proxy: proxy, plotRect: plotRect)
+            )
+            .onAppear {
+                let centers = calculateGoalRowCenters(proxy: proxy, plotRect: plotRect)
+                viewModel.updateTimelineGoalRowCenters(centers)
+            }
+            .onChange(of: plotRect) { _, newRect in
+                let centers = calculateGoalRowCenters(proxy: proxy, plotRect: newRect)
+                viewModel.updateTimelineGoalRowCenters(centers)
+            }
         }
+    }
+
+    private func calculateGoalRowCenters(proxy: ChartProxy, plotRect: CGRect) -> [String: CGFloat] {
+        var centers: [String: CGFloat] = [:]
+        for goal in viewModel.timelineGoals {
+            if let yPosition = proxy.position(forY: goal.timelineRowID) {
+                centers[goal.timelineRowID] = rulerHeight + 12 + PlanTimelinePresentation.timelineCardTopPadding + plotRect.minY + yPosition
+            }
+        }
+        return centers
     }
 
     private func goalBarOverlayFrame(
@@ -1827,18 +2747,7 @@ struct PlanDashboardView: View {
     }
 
     private func statusColor(for status: PlanGoalStatus) -> Color {
-        switch status {
-        case .notStarted:
-            Color(red: 0.63, green: 0.68, blue: 0.76)
-        case .inProgress:
-            Color(red: 0.88, green: 0.46, blue: 0.42)
-        case .completed:
-            Color(red: 0.42, green: 0.68, blue: 0.52)
-        case .unfinished:
-            Color(red: 0.84, green: 0.24, blue: 0.22)
-        case .onHold:
-            Color(red: 0.67, green: 0.60, blue: 0.49)
-        }
+        AppGoalStatusPalette.color(for: status)
     }
 
     private func goalProgressFillEnd(for goal: PlanGoal) -> Date? {
@@ -1869,6 +2778,17 @@ struct PlanDashboardView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+    }
+}
+
+private struct DownwardPointerTriangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -2211,6 +3131,14 @@ private struct SubtaskCardFramePreferenceKey: PreferenceKey {
     static let defaultValue: [UUID: CGRect] = [:]
 
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct GoalRowCentersPreferenceKey: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

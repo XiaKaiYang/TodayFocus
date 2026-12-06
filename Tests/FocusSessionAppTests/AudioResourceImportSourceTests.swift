@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 
 final class AudioResourceImportSourceTests: XCTestCase {
-    private let projectRoot = "/Users/xiakaiyang/Documents/New project"
-    private let audioRoot = "/Users/xiakaiyang/Documents/New project/Apps/FocusSessionApp/Resources/Audio"
+    private let projectRoot = "\(TestSourceRoot.path)"
+    private let audioRoot = "\(TestSourceRoot.path)/Apps/FocusSessionApp/Resources/Audio"
 
     func testImportedAudioTreeContainsAllExpectedDirectoriesAndFiles() throws {
         let fileManager = FileManager.default
@@ -13,6 +13,8 @@ final class AudioResourceImportSourceTests: XCTestCase {
         XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/TickTick/SoundEffects"))
 
         XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/Session/SoundEffects/light.wav"))
+        XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/Session/SoundEffects/clock_tick.wav"))
+        XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/Session/SoundEffects/clock_tick_major.wav"))
         XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/Session/WhiteNoise/Ocean Waves.mp3"))
         XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/TickTick/SoundEffects/default.wav"))
         XCTAssertTrue(fileManager.fileExists(atPath: "\(audioRoot)/import-manifest.json"))
@@ -26,7 +28,7 @@ final class AudioResourceImportSourceTests: XCTestCase {
                 || lowercased.hasSuffix(".m4a")
         }.count
 
-        XCTAssertEqual(audioFileCount, 33)
+        XCTAssertEqual(audioFileCount, 35)
     }
 
     func testImportManifestTracksAllImportedFiles() throws {

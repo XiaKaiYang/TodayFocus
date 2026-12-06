@@ -7,6 +7,22 @@ enum GoalComposerMode: Equatable {
     case edit(UUID)
 }
 
+enum PlanTimelineViewMode: String, CaseIterable, Identifiable {
+    case year = "年"
+    case quarter = "季"
+    case month = "月"
+
+    var id: String { rawValue }
+
+    var monthSpan: Int {
+        switch self {
+        case .year: return 12
+        case .quarter: return 3
+        case .month: return 1
+        }
+    }
+}
+
 private enum SubtaskComposerMode: Equatable {
     case create(goalID: UUID, subtaskID: UUID)
     case edit(goalID: UUID, subtaskID: UUID)
@@ -49,6 +65,7 @@ private struct LinkedTaskSeriesProjection: Equatable, Identifiable {
 final class PlanViewModel: ObservableObject {
     @Published private(set) var goals: [PlanGoal] = []
     @Published private(set) var tasks: [FocusTask] = []
+    @Published private(set) var milestones: [PlanMilestone] = []
     @Published var referenceDate: Date
     @Published private(set) var visibleWindow: DateInterval
     @Published private(set) var focusedGoalID: UUID?
@@ -73,9 +90,18 @@ final class PlanViewModel: ObservableObject {
     @Published private var goalComposerSubtaskShareDrafts: [UUID: String] = [:]
     @Published private var siblingGoalShareDrafts: [UUID: String] = [:]
     @Published private var timelineDetailMonthSpan = 12
+    @Published var timelineGoalRowCenters: [String: CGFloat] = [:]
+
+    func updateTimelineGoalRowCenters(_ centers: [String: CGFloat]) {
+        guard !centers.isEmpty else { return }
+        if timelineGoalRowCenters != centers {
+            timelineGoalRowCenters = centers
+        }
+    }
 
     private let repository: PlanGoalsRepository
     private let tasksRepository: TasksRepository
+    private let milestonesStore: PlanMilestonesStore
     private let now: () -> Date
     private let calendar: Calendar
     private let zoomMonthSteps = [1, 3, 6, 12]
@@ -87,8 +113,10 @@ final class PlanViewModel: ObservableObject {
     init(
         repository: PlanGoalsRepository? = nil,
         tasksRepository: TasksRepository? = nil,
+        milestonesStore: PlanMilestonesStore? = nil,
         now: @escaping () -> Date = Date.init,
-        calendar: Calendar = .autoupdatingCurrent
+        calendar: Calendar = .autoupdatingCurrent,
+        defaultMonthSpan: Int = 12
     ) {
         let currentDate = now()
         if let repository {
@@ -105,14 +133,16 @@ final class PlanViewModel: ObservableObject {
                 modelContext: ModelContext(FocusSessionModelContainer.shared)
             )
         }
+        self.milestonesStore = milestonesStore ?? PlanMilestonesStore()
         self.now = now
         self.calendar = calendar
         referenceDate = currentDate
         visibleWindow = Self.makeMonthWindow(
             around: currentDate,
-            monthSpan: 12,
+            monthSpan: defaultMonthSpan,
             calendar: calendar
         )
+        timelineDetailMonthSpan = defaultMonthSpan
         newGoalStartAt = currentDate
         newGoalEndAt = currentDate.addingTimeInterval(14 * 24 * 60 * 60)
         load()
@@ -277,6 +307,80 @@ final class PlanViewModel: ObservableObject {
             tasks = []
             errorMessage = AppText.tr("Unable to load goals.")
         }
+        loadMilestones()
+    }
+
+    func loadMilestones() {
+        milestones = milestonesStore.fetchMilestones()
+    }
+
+    @discardableResult
+    func addMilestone(title: String, date: Date) -> PlanMilestone? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let milestone = milestonesStore.addMilestone(title: trimmed, date: date)
+        loadMilestones()
+        ensureVisible(date: date)
+        return milestone
+    }
+
+    func deleteMilestone(id: UUID) {
+        milestonesStore.deleteMilestone(id: id)
+        loadMilestones()
+    }
+
+    func toggleMilestone(id: UUID) {
+        milestonesStore.toggleMilestone(id: id)
+        loadMilestones()
+    }
+
+    func ensureVisible(date: Date) {
+        if date < visibleWindow.start || date > visibleWindow.end {
+            jumpToDate(date)
+        }
+    }
+
+    func jumpToDate(_ targetDate: Date) {
+        visibleWindow = Self.makeMonthWindow(
+            around: targetDate,
+            monthSpan: windowMonthSpan,
+            calendar: calendar
+        )
+    }
+
+    func daysRemaining(to date: Date) -> Int {
+        let startOfRef = calendar.startOfDay(for: referenceDate)
+        let startOfTarget = calendar.startOfDay(for: date)
+        return calendar.dateComponents([.day], from: startOfRef, to: startOfTarget).day ?? 0
+    }
+
+    func formattedCountdown(for milestone: PlanMilestone) -> String {
+        let days = daysRemaining(to: milestone.date)
+        if days > 0 {
+            return AppText.format("还有 %d 天", days)
+        } else if days == 0 {
+            return AppText.tr("今天")
+        } else {
+            return AppText.format("已过 %d 天", -days)
+        }
+    }
+
+    func formattedShortDate(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "M月d日"
+        return formatter.string(from: date)
+    }
+
+    func formattedFullDate(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy年M月d日 EEEE"
+        return formatter.string(from: date)
     }
 
     func presentCreateSheet() {
@@ -726,6 +830,26 @@ final class PlanViewModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func updateTaskContributionValue(_ task: FocusTask, contributionValue: Double) -> Bool {
+        guard contributionValue >= 0 else {
+            errorMessage = AppText.tr("Contribution value must be non-negative.")
+            return false
+        }
+
+        var updatedTask = task
+        updatedTask.contributionValue = contributionValue
+
+        do {
+            try tasksRepository.update(updatedTask)
+            load()
+            return true
+        } catch {
+            errorMessage = AppText.tr("Unable to update contribution value.")
+            return false
+        }
+    }
+
     func currentValue(for subtask: PlanGoalSubtask) -> Double {
         guard subtask.trackingMode == .quantified else {
             return subtask.baselineValue
@@ -810,6 +934,50 @@ final class PlanViewModel: ObservableObject {
         let nextSpan = nextZoomMonthSpan(for: deltaY, currentSpan: currentSpan)
         guard nextSpan != currentSpan else { return }
         timelineDetailMonthSpan = nextSpan
+    }
+
+    var timelineViewMode: PlanTimelineViewMode {
+        if windowMonthSpan >= 10 {
+            return .year
+        } else if windowMonthSpan >= 2 {
+            return .quarter
+        } else {
+            return .month
+        }
+    }
+
+    var isMonthView: Bool {
+        timelineViewMode == .month
+    }
+
+    var isQuarterView: Bool {
+        timelineViewMode == .quarter
+    }
+
+    var isYearView: Bool {
+        timelineViewMode == .year
+    }
+
+    func setTimelineViewMode(_ mode: PlanTimelineViewMode) {
+        setTimelineWindow(monthSpan: mode.monthSpan)
+    }
+
+    func toggleTimelineViewMode() {
+        switch timelineViewMode {
+        case .quarter:
+            setTimelineViewMode(.month)
+        case .month:
+            setTimelineViewMode(.year)
+        case .year:
+            setTimelineViewMode(.quarter)
+        }
+    }
+
+    func setTimelineWindow(monthSpan: Int) {
+        let clamped = min(max(monthSpan, 1), 12)
+        let anchor = referenceDate >= visibleWindow.start && referenceDate <= visibleWindow.end ? referenceDate : visibleWindow.start
+        visibleWindow = Self.makeMonthWindow(around: anchor, monthSpan: clamped, calendar: calendar)
+        timelineDetailMonthSpan = clamped
     }
 
     func setTimelineMonthSpan(_ monthSpan: Int) {
@@ -1327,6 +1495,16 @@ final class PlanViewModel: ObservableObject {
                 from: calendar.dateComponents([.year], from: anchorDate)
             ) ?? anchorMonthStart
             return window(startingAt: yearStart, monthSpan: clampedMonthSpan, calendar: calendar)
+        }
+
+        if clampedMonthSpan == 3 {
+            let month = calendar.component(.month, from: anchorDate)
+            let quarterStartMonth = ((month - 1) / 3) * 3 + 1
+            var comps = calendar.dateComponents([.year], from: anchorDate)
+            comps.month = quarterStartMonth
+            comps.day = 1
+            let quarterStart = calendar.date(from: comps) ?? anchorMonthStart
+            return window(startingAt: quarterStart, monthSpan: 3, calendar: calendar)
         }
 
         let leadingMonths = (clampedMonthSpan - 1) / 2

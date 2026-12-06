@@ -286,7 +286,7 @@ enum PlanTimelineAxisDetailLevel: Equatable {
 }
 
 enum PlanTimelinePresentation {
-    static let monthAxisLabelTopPadding: CGFloat = 45
+    static let monthAxisLabelTopPadding: CGFloat = 4
     static let timelineCardTopPadding: CGFloat = 18
     static let timelineCardBottomPadding: CGFloat = 2
 
@@ -398,3 +398,96 @@ enum PlanTimelineScale: String, CaseIterable, Hashable {
         }
     }
 }
+
+struct PlanMilestone: Equatable, Identifiable, Codable {
+    var id: UUID
+    var title: String
+    var date: Date
+    var isEnabled: Bool
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        date: Date,
+        isEnabled: Bool = true,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.date = date
+        self.isEnabled = isEnabled
+        self.createdAt = createdAt
+    }
+}
+
+@MainActor
+final class PlanMilestonesStore {
+    private let userDefaults: UserDefaults
+    private let storageKey: String
+
+    init(
+        userDefaults: UserDefaults = .standard,
+        storageKey: String = "todayfocus.plan.milestones"
+    ) {
+        self.userDefaults = userDefaults
+        self.storageKey = storageKey
+    }
+
+    func fetchMilestones() -> [PlanMilestone] {
+        guard let data = userDefaults.data(forKey: storageKey) else {
+            return []
+        }
+        do {
+            let decoder = JSONDecoder()
+            let milestones = try decoder.decode([PlanMilestone].self, from: data)
+            return milestones.sorted(by: { $0.date < $1.date })
+        } catch {
+            return []
+        }
+    }
+
+    func saveMilestones(_ milestones: [PlanMilestone]) {
+        do {
+            let encoder = JSONEncoder()
+            let data = try encoder.encode(milestones)
+            userDefaults.set(data, forKey: storageKey)
+        } catch {
+            // Silently ignore encoding failures
+        }
+    }
+
+    @discardableResult
+    func addMilestone(title: String, date: Date) -> PlanMilestone {
+        var all = fetchMilestones()
+        let milestone = PlanMilestone(title: title, date: date)
+        all.append(milestone)
+        all.sort(by: { $0.date < $1.date })
+        saveMilestones(all)
+        return milestone
+    }
+
+    func deleteMilestone(id: UUID) {
+        var all = fetchMilestones()
+        all.removeAll(where: { $0.id == id })
+        saveMilestones(all)
+    }
+
+    func toggleMilestone(id: UUID) {
+        var all = fetchMilestones()
+        if let index = all.firstIndex(where: { $0.id == id }) {
+            all[index].isEnabled.toggle()
+            saveMilestones(all)
+        }
+    }
+
+    func updateMilestone(_ milestone: PlanMilestone) {
+        var all = fetchMilestones()
+        if let index = all.firstIndex(where: { $0.id == milestone.id }) {
+            all[index] = milestone
+            all.sort(by: { $0.date < $1.date })
+            saveMilestones(all)
+        }
+    }
+}
+

@@ -1,6 +1,7 @@
 import Foundation
 #if os(macOS)
 import AppKit
+import CoreGraphics
 import ScreenCaptureKit
 #endif
 
@@ -19,6 +20,9 @@ struct EvidenceCaptureService: EvidenceCaptureServiceProtocol, Sendable {
 
     #if os(macOS)
     private func captureScreenEvidence() async -> Data? {
+        guard CGPreflightScreenCaptureAccess() else {
+            return nil
+        }
         guard
             let shareableContent = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
             let display = shareableContent.displays.first

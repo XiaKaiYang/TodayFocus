@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#
+# 设计令牌守门（pre-commit）。
+# 安装：bash Tools/install-hooks.sh
+# 绕过：git commit --no-verify —— 只在确认自己没碰样式时用。
+#
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+AUDIT="$ROOT/Tools/design-audit/audit.py"
+
+[ -f "$AUDIT" ] || exit 0
+
+# 只在本次提交真的改了 Swift 文件时才扫描。
+# 纯文档 / 资源提交不该被样式规则拦住。
+if ! git diff --cached --name-only --diff-filter=ACM | grep -q '\.swift$'; then
+    exit 0
+fi
+
+PY="$(command -v python3 || true)"
+if [ -z "$PY" ]; then
+    echo "⚠️  未找到 python3，跳过设计审计"
+    exit 0
+fi
+
+"$PY" "$AUDIT" --strict --quiet
