@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <b>Swift 6 Native</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>Governed Agent Harness</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>Local-First Privacy</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>3D Cozy Room</b>
+  <b>Swift 6 Native</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>Focus + AI Harness</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>Governed Memory</b>&nbsp;&nbsp;·&nbsp;&nbsp;<b>Local-First Privacy</b>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 
 ---
 
-- **Built for deep work, not just chat.** Native Pomodoro & planning engine, distraction blocker, white noise, and a 3D interactive room + VRM companion — with an AI supervisor that knows when to stay silent.
+- **Built for deep work, not just chat.** Native Pomodoro & planning engine, distraction blocker, and white noise — paired with an AI supervisor that knows when to stay silent.
 - **Defense-in-Depth Agent Harness.** Tainted-context write downgrade, in-place context budget guard, static KV-prefix telemetry, 4-stage multimodal vision debounce, and human-edit immunity baked directly into the app runtime.
 - **Verify before ship — inside the app.** Ships with a built-in Boundary + Retention regression suite (`AgentRegressionEvaluator`) and deterministic OCR / briefing quality gates.
 
@@ -121,19 +121,37 @@ All counts below are from real local `swift test` and `xcodebuild test` runs on 
 
 ## Cool Features
 
-### 1. Context &amp; Memory Defense (`ContextBudgetGuard` + Tainted-Context Isolation)
+### 1. 4-Stage Focus Vision Pipeline (Zero False-Positive Interruptions)
 
-<img src="docs/readme/tainted-budget-architecture.png" width="100%" alt="Context and Memory Defense: Standard ReAct Loop baseline vs With TodayFocus Harness (ContextBudgetGuard 3,600 chars in-place replacement, Tainted-Context Reviewer Fail-Closed escalation, ExamMemoryStore human-edit immunity and revision rollback).">
+<img src="docs/readme/anim-vision-debounce.gif" width="100%" alt="Animated walkthrough of the 4-stage Focus Vision pipeline: 0-Token Allowlist, Perceptual dHash Frame Reuse, N-Strike Sliding Window Debounce, and Boundary Feedback Regression Gate.">
 
-### 2. Focus-Flow Protection (`4-Stage Debounce` + Human-in-the-Loop Escalation)
+<details>
+<summary><b>Interactive signal timeline:</b> how the 4-stage filter keeps deep work uninterrupted</summary>
 
 <img src="docs/readme/proactive-focus-flow.png" width="100%" alt="Focus-Flow Protection: 4-Stage Filter timeline (0-Token Allowlist, Screen dHash Reuse, N-Strike Debounce, Tainted Escalation) and Your Focus Guard live approval state.">
 
-### 3. Defense-in-Depth Agent Architecture
+</details>
+
+### 2. Context &amp; Taint Defense Loop (`ContextBudgetGuard` + Tainted-Context Isolation)
+
+<img src="docs/readme/anim-tainted-budget.gif" width="100%" alt="Animated trace of Context and Taint Defense: ContextBudgetGuard replaces oversized payloads in-place, PII and fake XML tags are neutralized, external mcp__* turns escalate writes to human approval, and human-edited items remain locked.">
+
+<details>
+<summary><b>Baseline vs TodayFocus Harness:</b> why unbounded ReAct loops break on untrusted inputs</summary>
+
+<img src="docs/readme/tainted-budget-architecture.png" width="100%" alt="Context and Memory Defense: Standard ReAct Loop baseline vs With TodayFocus Harness (ContextBudgetGuard 3,600 chars in-place replacement, Tainted-Context Reviewer Fail-Closed escalation, ExamMemoryStore human-edit immunity and revision rollback).">
+
+</details>
+
+### 3. Focus Scheduler &amp; Habit Evolution (`LocalModelScheduler` + `Clue → Rule`)
+
+<img src="docs/readme/anim-proactive-evolution.gif" width="100%" alt="Animated walkthrough of LocalModelScheduler soft-cap preemption and ProactiveRuleEngine Clue-to-Rule overnight habit learning.">
+
+### 4. Defense-in-Depth Focus + AI Architecture
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│  Native macOS / iOS SwiftUI App + Menu Bar + Blocker + 3D Cozy Focus Room     │
+│  Native macOS / iOS SwiftUI App · Focus Timer · Horizon Plan · App Blocker   │
 └──────────────────────────────────┬────────────────────────────────────────────┘
                                    │
           ┌────────────────────────┴────────────────────────┐
@@ -147,7 +165,7 @@ All counts below are from real local `swift test` and `xcodebuild test` runs on 
 └──────────────────────────────────────────┘   └────────────────────────────────┘
 ```
 
-### 4. Focus Workspace, Blocker &amp; 3D Cozy Room
+### 5. Focus Workspace &amp; Blocker
 
 | Current Session | Plan |
 | --- | --- |
@@ -157,14 +175,9 @@ All counts below are from real local `swift test` and `xcodebuild test` runs on 
 | --- | --- |
 | ![Blocker dashboard](docs/readme/blocker-dashboard.jpg) | ![Analytics dashboard](docs/readme/analytics-dashboard.jpg) |
 
-<p align="center">
-  <img src="Apps/FocusSessionApp/Resources/home_ideal_room.png" width="760" alt="TodayFocus 3D Cozy Focus Room">
-</p>
-
 - **Daily Task &amp; Horizon Planning**: Today capture, priority tags, subtasks, and timeline goal decomposition.
-- **Active Focus &amp; Distraction Blocker**: Dial timer, white noise &amp; sound cues, distraction blocker, and optional camera/vision focus supervision.
-- **3D Interactive Room &amp; VRM Companion**: SceneKit + `GLTFSceneKit` room builder, furniture catalog, and customizable VRM avatar.
-- **Ecosystem Bridges (Opt-In, Local-First)**: On-demand connectors for Apple Calendar/Reminders/Notes, Gmail, QQ Mail (IMAP), AnkiConnect, WeChat OCR briefing sanitization, and MCP servers.
+- **Active Focus &amp; Distraction Blocker**: Dial timer, white noise &amp; sound cues, distraction blocker, and 4-stage AI vision focus supervision.
+- **Opt-In Local Ecosystem Bridges**: On-demand connectors for Apple Calendar/Reminders/Notes, Gmail, QQ Mail (IMAP), AnkiConnect, WeChat OCR briefing sanitization, and MCP servers — all gated by `PerceptionExclusionManager` and `MemoryProposalReviewer`.
 
 ---
 
