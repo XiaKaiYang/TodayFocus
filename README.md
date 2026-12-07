@@ -39,6 +39,66 @@ General-purpose personal agents (like [Linger](https://github.com/simplexai-labs
 
 ---
 
+## Focus Software Leaderboard
+
+<img src="docs/readme/focus-app-leaderboard.png" width="100%" alt="Focus Software Leaderboard: TodayFocus ranked #1 (10/10 100%) on Focus + AI Harness capabilities vs AI Calendar Planners (3/10 30%), General Local Agents (3/10 30%), Pomodoro Timers (2/10 20%), and Strict App Blockers (1/10 10%).">
+
+<details open>
+<summary><b>Category Breakdown:</b> Why TodayFocus ranks #1 across 10 Focus + AI capabilities</summary>
+
+<table>
+  <tr>
+    <th align="center" width="600">Rank</th>
+    <th align="left" width="2600">Category / Representative Apps</th>
+    <th align="center" width="1200">Score</th>
+    <th align="left" width="5600">Focus + AI Capability Coverage</th>
+  </tr>
+  <tr>
+    <td align="center"><b>#1</b></td>
+    <td><b>TodayFocus</b><br><sub>(Swift 6 Native · Focus + AI Harness)</sub></td>
+    <td align="center"><b>10 / 10</b></td>
+    <td>
+      Native timer/planner/blocker + 4-stage vision focus debounce + 0-token allowlist/dHash cache + local privacy vault exclusion + in-place <code>ContextBudgetGuard</code> + tainted-context escalation + human-edit lock + AIMD scheduler + <code>Clue → Rule</code> learning + opt-in local ecosystem bridges
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>#2</b></td>
+    <td><b>AI Calendar Planners</b><br><sub>Motion / Sunsama / Akiflow</sub></td>
+    <td align="center"><b>3 / 10</b></td>
+    <td>
+      Task/horizon planning + calendar/email sync + cloud auto-scheduling; lacks local privacy vault exclusion, multimodal focus vision guard, and governed memory harness
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>#3</b></td>
+    <td><b>General Local Agents</b><br><sub>e.g. Linger / Another Me</sub></td>
+    <td align="center"><b>3 / 10</b></td>
+    <td>
+      Proactive <code>Clue → Rule</code> learning + model scheduling + mail/chat bridges; built as a general assistant rather than a native focus timer/blocker with vision debounce &amp; tainted-write harness
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>#4</b></td>
+    <td><b>Pomodoro &amp; Task Timers</b><br><sub>TickTick / Forest / Focus To-Do</sub></td>
+    <td align="center"><b>2 / 10</b></td>
+    <td>
+      Focus timer/task planning + basic distraction blocking &amp; white noise; no AI vision supervision or governed memory harness
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>#5</b></td>
+    <td><b>Strict App &amp; Site Blockers</b><br><sub>Opal / Freedom / Cold Turkey</sub></td>
+    <td align="center"><b>1 / 10</b></td>
+    <td>
+      Strong app/website blocking; no task planner, local ecosystem perception, or AI harness
+    </td>
+  </tr>
+</table>
+
+</details>
+
+---
+
 ## Harness Leaderboard: Focus-First Safety & Control
 
 <img src="docs/readme/harness-leaderboard.png" width="100%" alt="TodayFocus Harness Leaderboard: Focus-safety and guardrail coverage across 3 architectures (TodayFocus Harness 10/10 100%, General Local Agents e.g. Linger 3/10 30%, Standard ReAct Wrappers 1/10 10%).">
