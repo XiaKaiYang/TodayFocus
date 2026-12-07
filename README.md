@@ -41,6 +41,8 @@ General-purpose personal agents (like [Linger](https://github.com/simplexai-labs
 
 ## Harness Leaderboard: Focus-First Safety & Control
 
+<img src="docs/readme/harness-leaderboard.png" width="100%" alt="TodayFocus Harness Leaderboard: Focus-safety and guardrail coverage across 3 architectures (TodayFocus Harness 10/10 100%, General Local Agents e.g. Linger 3/10 30%, Standard ReAct Wrappers 1/10 10%).">
+
 > Ranked by verifiable **Harness Control & Safety Gate Coverage** inspected directly in source code (`10` concrete engineering mechanisms). Note that general personal-agent stacks like Linger lead in their own domain (local MoE expert offloading via `PolyStrata`/`BasinKV`, cross-app GUI control via `Cua`, and multi-agent `team.md`), and TodayFocus explicitly adapts Linger's preemptive `Model Scheduling` and `Clue → Rule` proactive delivery model while extending far deeper on runtime safety, context defense, and focus-flow protection.
 
 <details open>
@@ -103,6 +105,8 @@ General-purpose personal agents (like [Linger](https://github.com/simplexai-labs
 
 ## Verified Runtime Gates &amp; Test Scorecard
 
+<img src="docs/readme/runtime-gates-scorecard.png" width="100%" alt="Regression and Quality Gates: 100% pass rate across 63 verified tests and runtime checks (AgentRegressionEvaluator 11/11, WeChatCaptureQualityTests 23/23, FocusSessionCoreTests 13/13, WeChatBriefingCardTests 10/10, AccountViewModelTests 6/6).">
+
 All counts below are from real local `swift test` and `xcodebuild test` runs on the sanitized codebase:
 
 | Suite / Gate | Scope | Verified Result | Source |
@@ -117,7 +121,15 @@ All counts below are from real local `swift test` and `xcodebuild test` runs on 
 
 ## Cool Features
 
-### 1. Defense-in-Depth Agent Architecture
+### 1. Context &amp; Memory Defense (`ContextBudgetGuard` + Tainted-Context Isolation)
+
+<img src="docs/readme/tainted-budget-architecture.png" width="100%" alt="Context and Memory Defense: Standard ReAct Loop baseline vs With TodayFocus Harness (ContextBudgetGuard 3,600 chars in-place replacement, Tainted-Context Reviewer Fail-Closed escalation, ExamMemoryStore human-edit immunity and revision rollback).">
+
+### 2. Focus-Flow Protection (`4-Stage Debounce` + Human-in-the-Loop Escalation)
+
+<img src="docs/readme/proactive-focus-flow.png" width="100%" alt="Focus-Flow Protection: 4-Stage Filter timeline (0-Token Allowlist, Screen dHash Reuse, N-Strike Debounce, Tainted Escalation) and Your Focus Guard live approval state.">
+
+### 3. Defense-in-Depth Agent Architecture
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────┐
@@ -135,7 +147,7 @@ All counts below are from real local `swift test` and `xcodebuild test` runs on 
 └──────────────────────────────────────────┘   └────────────────────────────────┘
 ```
 
-### 2. Focus Workspace, Blocker &amp; 3D Cozy Room
+### 4. Focus Workspace, Blocker &amp; 3D Cozy Room
 
 | Current Session | Plan |
 | --- | --- |
